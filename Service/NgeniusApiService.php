@@ -173,8 +173,6 @@ class NgeniusApiService
 
     /**
      * Gets the current N-Genius state.
-     *
-     * @return string|null
      */
     public function getNgeniusState(): ?string
     {
@@ -183,9 +181,6 @@ class NgeniusApiService
 
     /**
      * Sets the N-Genius state.
-     *
-     * @param string $state
-     * @return void
      */
     public function setNgeniusState(string $state): void
     {

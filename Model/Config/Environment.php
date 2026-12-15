@@ -13,8 +13,6 @@ class Environment implements OptionSourceInterface
 {
     /**
      * Options getter
-     *
-     * @return array
      */
     public function toOptionArray(): array
     {

@@ -23,15 +23,9 @@ class RefundValidator extends AbstractValidator
      */
     private OrderRepositoryInterface $orderRepository;
 
-    /**
-     * @var BuilderInterface
-     */
-    protected $transactionBuilder;
+    protected \Magento\Sales\Model\Order\Payment\Transaction\BuilderInterface $transactionBuilder;
 
-    /**
-     * @var OrderFactory
-     */
-    protected $orderFactory;
+    protected \Magento\Sales\Model\OrderFactory $orderFactory;
 
     /**
      * RefundValidator constructor.
@@ -56,9 +50,7 @@ class RefundValidator extends AbstractValidator
     /**
      * Performs validation of result code
      *
-     * @param array $validationSubject
      *
-     * @return ResultInterface
      */
     public function validate(array $validationSubject): ResultInterface
     {
@@ -86,7 +78,7 @@ class RefundValidator extends AbstractValidator
                 ->setOrder($order)
                 ->setTransactionId($response['result']['payment_id'])
                 ->setAdditionalInformation(
-                    [Transaction::RAW_DETAILS => (array)$paymentData]
+                    [Transaction::RAW_DETAILS => $paymentData]
                 )
                 ->setFailSafe(true)
                 ->build(

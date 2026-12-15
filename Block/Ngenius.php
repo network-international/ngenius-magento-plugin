@@ -20,18 +20,17 @@ use Ngenius\NgeniusCommon\Formatter\ValueFormatter;
 class Ngenius extends ConfigurableInfo
 {
     /**
-     * @var Session
+     * @var \NetworkInternational\NGenius\Gateway\Request\PaymentRequest
      */
+    public $paymentRequest;
+    /**
+     * @var \NetworkInternational\NGenius\Gateway\Http\Client\PaymentTransaction
+     */
+    public $paymentTransaction;
     protected Session $checkoutSession;
 
-    /**
-     * @var OrderInterface
-     */
     protected OrderInterface $orderFactory;
 
-    /**
-     * @var TokenRequest
-     */
     protected TokenRequest $tokenRequest;
 
     /**
@@ -39,9 +38,6 @@ class Ngenius extends ConfigurableInfo
      */
     protected Config $config;
 
-    /**
-     * @var ScopeConfigInterface
-     */
     protected ScopeConfigInterface $scopeConfig;
 
     /**
@@ -51,13 +47,6 @@ class Ngenius extends ConfigurableInfo
 
     /**
      * Ngenius constructor.
-     *
-     * @param OrderInterface $orderInterface
-     * @param TokenRequest $tokenRequest
-     * @param ScopeConfigInterface $scopeConfig
-     * @param Session $checkoutSession
-     * @param PaymentRequest $paymentRequest
-     * @param PaymentTransaction $paymentTransaction
      */
     public function __construct(
         OrderInterface $orderInterface,
@@ -78,9 +67,7 @@ class Ngenius extends ConfigurableInfo
     /**
      * Retrieves Pay Page URL
      *
-     * @param string $ngeniusPaymentAction
      *
-     * @return array
      * @throws CouldNotSaveException
      * @throws NoSuchEntityException
      */
@@ -105,7 +92,8 @@ class Ngenius extends ConfigurableInfo
                         $order,
                         $storeId,
                         $amount,
-                        $ngeniusPaymentAction
+                        $ngeniusPaymentAction,
+                        $order->getPayment()
                     )
                 ];
 

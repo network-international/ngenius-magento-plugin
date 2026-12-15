@@ -38,59 +38,14 @@ use NetworkInternational\NGenius\Service\NgeniusApiService;
  */
 class UpdateOrder
 {
-    /**
-     * @var Payment
-     */
     private Payment $ngeniusPaymentTools;
 
-    /**
-     * @var State
-     */
     private State $state;
 
-    /**
-     * @var LoggerInterface
-     */
     private LoggerInterface $logger;
 
     /**
-     * @var ManagerInterface
-     */
-    private ManagerInterface $messageManager;
-
-    /**
-     * @var NgeniusApiService
-     */
-    private NgeniusApiService $ngeniusApiService;
-
-    /**
      * UpdateOrder constructor.
-     *
-     * @param ManagerInterface $messageManager
-     * @param PageFactory $pageFactory
-     * @param RequestInterface $request
-     * @param Data $checkoutHelper
-     * @param Config $config
-     * @param TokenRequest $tokenRequest
-     * @param StoreManagerInterface $storeManager
-     * @param TransferFactory $transferFactory
-     * @param TransactionFetch $transaction
-     * @param CoreFactory $coreFactory
-     * @param BuilderInterface $transactionBuilder
-     * @param ResultFactory $resultRedirect
-     * @param InvoiceService $invoiceService
-     * @param TransactionFactory $transactionFactory
-     * @param InvoiceSender $invoiceSender
-     * @param OrderSender $orderSender
-     * @param OrderFactory $orderFactory
-     * @param LoggerInterface $logger
-     * @param Session $checkoutSession
-     * @param Product $productCollection
-     * @param SerializerInterface $serializer
-     * @param OrderRepositoryInterface $orderRepository
-     * @param State $state
-     * @param OrderStatusService $orderStatusService
-     * @param NgeniusApiService $ngeniusApiService
      */
     public function __construct(
         ManagerInterface $messageManager,
@@ -147,14 +102,11 @@ class UpdateOrder
         );
         $this->state               = $state;
         $this->logger              = $logger;
-        $this->messageManager      = $messageManager;
-        $this->ngeniusApiService   = $ngeniusApiService;
     }
 
     /**
      * Default execute function.
      *
-     * @return void
      * @throws Exception
      */
     public function execute(): void

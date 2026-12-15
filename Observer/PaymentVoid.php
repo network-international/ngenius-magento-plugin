@@ -14,37 +14,15 @@ use Magento\Sales\Api\OrderRepositoryInterface;
 
 class PaymentVoid implements ObserverInterface
 {
-    /**
-     * @var \Magento\Framework\App\ResourceConnection
-     */
     private ResourceConnection $resourceConnection;
-    /**
-     * @var \Psr\Log\LoggerInterface
-     */
-    private LoggerInterface $logger;
-    /**
-     * @var \NetworkInternational\NGenius\Model\CoreFactory
-     */
-    private CoreFactory $coreFactory;
-    /**
-     * @var OrderRepositoryInterface
-     */
     private OrderRepositoryInterface $orderRepository;
 
-    /**
-     * @param \Psr\Log\LoggerInterface $logger
-     * @param \NetworkInternational\NGenius\Model\CoreFactory $coreFactory
-     * @param ResourceConnection $resourceConnection
-     * @param OrderRepositoryInterface $orderRepository
-     */
     public function __construct(
         LoggerInterface $logger,
         CoreFactory $coreFactory,
         ResourceConnection $resourceConnection,
         OrderRepositoryInterface $orderRepository
     ) {
-        $this->logger             = $logger;
-        $this->coreFactory        = $coreFactory;
         $this->resourceConnection = $resourceConnection;
         $this->orderRepository    = $orderRepository;
     }

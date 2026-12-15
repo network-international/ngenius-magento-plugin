@@ -62,7 +62,7 @@ class VoidValidator extends AbstractValidator
     public function validate(array $validationSubject): ?ResultInterface
     {
         try {
-            if (!empty($validationSubject)) {
+            if ($validationSubject !== []) {
                 $response     = SubjectReader::readResponse($validationSubject);
                 $paymentDO    = SubjectReader::readPayment($validationSubject);
                 $orderAdapter = $paymentDO->getOrder();

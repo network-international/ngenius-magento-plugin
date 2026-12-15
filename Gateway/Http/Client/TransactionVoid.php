@@ -26,27 +26,9 @@ class TransactionVoid extends PaymentTransaction
      * @var CollectionFactory $collectionFactory Factory for creating Core collection instances.
      */
     private CollectionFactory $collectionFactory;
-    /**
-     * @var OrderFactory
-     */
     private OrderFactory $orderFactory;
-    /**
-     * @var Builder
-     */
     private Builder $transactionBuilder;
 
-    /**
-     * @param Logger $logger
-     * @param Session $checkoutSession
-     * @param ManagerInterface $messageManager
-     * @param OrderFactory $orderFactory
-     * @param Builder $transactionBuilder
-     * @param Config $config
-     * @param StoreManagerInterface $storeManager
-     * @param CoreFactory $coreFactory
-     * @param OrderRepositoryInterface $orderRepository
-     * @param CollectionFactory $collectionFactory
-     */
     public function __construct(
         Logger $logger,
         Session $checkoutSession,
@@ -76,9 +58,7 @@ class TransactionVoid extends PaymentTransaction
     /**
      * Processing of API request body
      *
-     * @param array $data
      *
-     * @return string
      */
     protected function preProcess(array $data): string
     {
@@ -88,9 +68,7 @@ class TransactionVoid extends PaymentTransaction
     /**
      * Processing of API response
      *
-     * @param string $responseEnc
      *
-     * @return array
      * @throws Exception
      */
     protected function postProcess(string $responseEnc): array

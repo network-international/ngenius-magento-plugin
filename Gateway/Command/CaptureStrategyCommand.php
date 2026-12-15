@@ -20,15 +20,10 @@ class CaptureStrategyCommand implements CommandInterface
      */
     public const CAPTURE = 'settlement';
 
-    /**
-     * @var CommandPoolInterface
-     */
     private CommandPoolInterface $commandPool;
 
     /**
      * Constructor
-     *
-     * @param CommandPoolInterface $commandPool
      */
     public function __construct(
         CommandPoolInterface $commandPool
@@ -54,7 +49,6 @@ class CaptureStrategyCommand implements CommandInterface
     /**
      * Gets command name.
      *
-     * @param PaymentDataObjectInterface $paymentDO
      *
      * @return string||null
      */

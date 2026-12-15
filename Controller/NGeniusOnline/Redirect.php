@@ -30,35 +30,13 @@ class Redirect implements HttpGetActionInterface
      * Repository for managing order entities.
      */
     private OrderRepositoryInterface $orderRepository;
-    /**
-     * @var ResultFactory
-     */
     protected ResultFactory $resultRedirect;
 
-    /**
-     * @var Session
-     */
     protected Session $checkoutSession;
 
-    /**
-     * @var LayoutFactory
-     */
     protected LayoutFactory $layoutFactory;
-    /**
-     * @var CartRepositoryInterface
-     */
     private CartRepositoryInterface $quoteRepository;
-    /**
-     * @var ManagerInterface
-     */
     private ManagerInterface $messageManager;
-    /**
-     * @var ScopeConfigInterface
-     */
-    private ScopeConfigInterface $scopeConfig;
-    /**
-     * @var Config
-     */
     private Config $config;
 
     /**
@@ -88,7 +66,6 @@ class Redirect implements HttpGetActionInterface
         $this->layoutFactory   = $layoutFactory;
         $this->quoteRepository = $quoteRepository;
         $this->messageManager  = $messageManager;
-        $this->scopeConfig     = $scopeConfig;
         $this->config          = $config;
         $this->orderRepository = $orderRepository;
     }
@@ -96,7 +73,6 @@ class Redirect implements HttpGetActionInterface
     /**
      * Redirects to ngenius payment portal
      *
-     * @return ResultInterface
      * @throws NoSuchEntityException
      */
     public function execute(): ResultInterface

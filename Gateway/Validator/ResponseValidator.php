@@ -16,9 +16,7 @@ class ResponseValidator extends AbstractValidator
     /**
      * Performs validation of result code
      *
-     * @param array $validationSubject
      *
-     * @return ResultInterface
      */
     public function validate(array $validationSubject): ResultInterface
     {

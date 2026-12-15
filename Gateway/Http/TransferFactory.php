@@ -14,14 +14,8 @@ use Magento\Payment\Gateway\Http\TransferInterface;
 
 class TransferFactory implements TransferFactoryInterface
 {
-    /**
-     * @var TransferBuilder
-     */
     private TransferBuilder $transferBuilder;
 
-    /**
-     * @param TransferBuilder $transferBuilder
-     */
     public function __construct(
         TransferBuilder $transferBuilder
     ) {
@@ -31,9 +25,7 @@ class TransferFactory implements TransferFactoryInterface
     /**
      * Builds gateway transfer object
      *
-     * @param array $request
      *
-     * @return TransferInterface|null
      */
     public function create(array $request): ?TransferInterface
     {
@@ -57,10 +49,8 @@ class TransferFactory implements TransferFactoryInterface
     /**
      * Builds token request
      *
-     * @param array $request
-     * @param string $apiKey
      *
-     * @return Transfer|TransferInterface|void
+     * @return Transfer|TransferInterface|null
      */
     public function tokenBuild(array $request, string $apiKey)
     {
@@ -77,5 +67,6 @@ class TransferFactory implements TransferFactoryInterface
                 ->setUri($request['request']['uri'])
                 ->build();
         }
+        return null;
     }
 }

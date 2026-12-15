@@ -16,9 +16,7 @@ class TransactionRefund extends PaymentTransaction
     /**
      * Processing of API response
      *
-     * @param string $responseEnc
      *
-     * @return array|null
      * @throws LocalizedException
      */
     protected function postProcess(string $responseEnc): ?array

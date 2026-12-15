@@ -14,14 +14,8 @@ use Ngenius\NgeniusCommon\Formatter\ValueFormatter;
  */
 class OrderDataFormatter
 {
-    /**
-     * @var UrlInterface
-     */
     private UrlInterface $urlBuilder;
 
-    /**
-     * @var Config
-     */
     private Config $config;
 
     /**

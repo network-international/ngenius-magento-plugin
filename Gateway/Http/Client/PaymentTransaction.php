@@ -13,6 +13,7 @@ use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use NetworkInternational\NGenius\Gateway\Config\Config;
 use NetworkInternational\NGenius\Model\CoreFactory;
+use NetworkInternational\NGenius\Service\KsaWalletDataExtractor;
 use NetworkInternational\NGenius\Setup\Patch\Data\DataPatch;
 use Ngenius\NgeniusCommon\Formatter\ValueFormatter;
 use Ngenius\NgeniusCommon\NgeniusHTTPCommon;
@@ -20,49 +21,20 @@ use Ngenius\NgeniusCommon\NgeniusHTTPTransfer;
 
 class PaymentTransaction implements ClientInterface
 {
-    /**
-     * @var Session
-     */
     protected Session $checkoutSession;
     /**
      * @var array|\string[][]
      */
     protected array $orderStatus;
-    /**
-     * @var ManagerInterface
-     */
     protected ManagerInterface $messageManager;
-    /**
-     * @var Config
-     */
     protected Config $config;
-    /**
-     * @var StoreManagerInterface
-     */
     protected StoreManagerInterface $storeManager;
-    /**
-     * @var CoreFactory
-     */
     protected CoreFactory $coreFactory;
-    /**
-     * @var OrderRepositoryInterface
-     */
     protected OrderRepositoryInterface $orderRepository;
-    /**
-     * @var Logger
-     */
-    private Logger $logger;
+    protected KsaWalletDataExtractor $ksaWalletDataExtractor;
 
     /**
      * PaymentTransaction constructor.
-     *
-     * @param Logger $logger
-     * @param Session $checkoutSession
-     * @param ManagerInterface $messageManager
-     * @param Config $config
-     * @param StoreManagerInterface $storeManager
-     * @param CoreFactory $coreFactory
-     * @param OrderRepositoryInterface $orderRepository
      */
     public function __construct(
         Logger $logger,
@@ -71,9 +43,9 @@ class PaymentTransaction implements ClientInterface
         Config $config,
         StoreManagerInterface $storeManager,
         CoreFactory $coreFactory,
-        OrderRepositoryInterface $orderRepository
+        OrderRepositoryInterface $orderRepository,
+        ?KsaWalletDataExtractor $ksaWalletDataExtractor = null
     ) {
-        $this->logger          = $logger;
         $this->checkoutSession = $checkoutSession;
         $this->orderStatus     = DataPatch::getStatuses();
         $this->messageManager  = $messageManager;
@@ -81,14 +53,13 @@ class PaymentTransaction implements ClientInterface
         $this->storeManager    = $storeManager;
         $this->coreFactory     = $coreFactory;
         $this->orderRepository = $orderRepository;
+        $this->ksaWalletDataExtractor = $ksaWalletDataExtractor ?? new KsaWalletDataExtractor();
     }
 
     /**
      * Places request to gateway. Returns result as ENV array
      *
-     * @param array|TransferInterface $requestData
      *
-     * @return array|null
      * @throws NoSuchEntityException
      */
     public function placeRequest(array|TransferInterface $requestData): ?array
@@ -119,9 +90,7 @@ class PaymentTransaction implements ClientInterface
     /**
      * Processing of API response
      *
-     * @param string $responseEnc
      *
-     * @return null|array
      * @throws Exception
      */
     protected function postProcess(string $responseEnc): ?array
@@ -144,6 +113,14 @@ class PaymentTransaction implements ClientInterface
                 'currency'  => $response->amount->currencyCode,
             ];
 
+            // Extract KSA wallet metadata (isSaudiPaymentEnabled / isSamsungPayV2 /
+            // maskedVirtualPan) from the order level response. Missing fields
+            // (non-KSA / UAE orders) are simply omitted.
+            $responseArray = json_decode($responseEnc, true);
+            if (is_array($responseArray)) {
+                $data = array_merge($data, $this->ksaWalletDataExtractor->extract($responseArray));
+            }
+
             $connection = $this->coreFactory->create()->getResource()->getConnection();
             $tableName  = $connection->getTableName('ngenius_networkinternational_sales_order');
 
@@ -162,9 +139,7 @@ class PaymentTransaction implements ClientInterface
     /**
      * Processing of API request body
      *
-     * @param array $data
      *
-     * @return string
      */
     protected function preProcess(array $data): string
     {

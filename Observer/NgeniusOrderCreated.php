@@ -18,45 +18,21 @@ use Psr\Log\LoggerInterface;
 
 class NgeniusOrderCreated implements ObserverInterface
 {
-    /**
-     * @var OrderStatusService
-     */
+    public $ngeniusCoreRepository;
     private OrderStatusService $orderStatusService;
 
-    /**
-     * @var NgeniusApiService
-     */
     private NgeniusApiService $ngeniusApiService;
 
-    /**
-     * @var OrderDataFormatter
-     */
     private OrderDataFormatter $orderDataFormatter;
 
-    /**
-     * @var CoreFactory
-     */
     private CoreFactory $ngeniusCoreFactory;
 
-    /**
-     * @var LoggerInterface
-     */
     private LoggerInterface $logger;
 
-    /**
-     * @var State
-     */
     private State $appState;
 
     /**
      * Constructor
-     *
-     * @param OrderStatusService $orderStatusService
-     * @param NgeniusApiService $ngeniusApiService
-     * @param OrderDataFormatter $orderDataFormatter
-     * @param CoreFactory $coreFactory
-     * @param LoggerInterface $logger
-     * @param State $appState
      */
     public function __construct(
         OrderStatusService $orderStatusService,
@@ -77,9 +53,7 @@ class NgeniusOrderCreated implements ObserverInterface
     /**
      * Execute observer logic
      *
-     * @param Observer $observer
      *
-     * @return void
      * @throws CouldNotSaveException
      * @throws Exception
      */
@@ -114,8 +88,6 @@ class NgeniusOrderCreated implements ObserverInterface
 
     /**
      * Check if the order is from the frontend
-     *
-     * @return bool
      */
     private function isFrontendOrder(): bool
     {
@@ -134,10 +106,7 @@ class NgeniusOrderCreated implements ObserverInterface
     /**
      * Save Ngenius order
      *
-     * @param Order $order
-     * @param array $response
      *
-     * @return void
      * @throws Exception
      */
     private function saveNgeniusOrder(Order $order, array $response): void

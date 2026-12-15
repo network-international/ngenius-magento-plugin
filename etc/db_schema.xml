@@ -17,6 +17,14 @@
         <column xsi:type="varchar" name="payment_id" nullable="false" comment="Payment Id"/>
         <column xsi:type="decimal" name="captured_amt" nullable="false" unsigned="true" scale="4" precision="12"
                 comment="Captured Amount"/>
+        <column xsi:type="timestamp" name="last_reconciled_at" nullable="true"
+                comment="Last Partial Capture Reconciliation"/>
+        <column xsi:type="boolean" name="is_saudi_payment_enabled" nullable="true"
+                comment="KSA: Is Saudi Payment Enabled"/>
+        <column xsi:type="boolean" name="is_samsung_pay_v2" nullable="true"
+                comment="KSA: Is Samsung Pay V2"/>
+        <column xsi:type="varchar" name="masked_virtual_pan" nullable="true" length="64"
+                comment="KSA: Masked Virtual PAN"/>
         <constraint xsi:type="primary" referenceId="PRIMARY">
             <column name="nid"/>
         </constraint>

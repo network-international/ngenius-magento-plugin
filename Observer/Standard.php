@@ -12,21 +12,12 @@ use Magento\Framework\Event\ObserverInterface;
  */
 class Standard implements ObserverInterface
 {
-    /**
-     * @var Session
-     */
     protected Session $checkoutSession;
 
-    /**
-     * @var \Magento\Framework\Message\ManagerInterface
-     */
     protected \Magento\Framework\Message\ManagerInterface $messageManager;
 
     /**
      * Standard constructor.
-     *
-     * @param Session $checkoutSession
-     * @param \Magento\Framework\Message\ManagerInterface $messageManager
      */
     public function __construct(
         Session $checkoutSession,
@@ -38,8 +29,6 @@ class Standard implements ObserverInterface
 
     /**
      * Execute.
-     *
-     * @param \Magento\Framework\Event\Observer $observer
      */
     public function execute(\Magento\Framework\Event\Observer $observer): void
     {

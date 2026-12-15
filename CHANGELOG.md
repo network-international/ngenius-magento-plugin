@@ -1,5 +1,41 @@
 # Changelog
 
+## [[1.5.0]](https://github.com/network-international/ngenius-magento-plugin/releases/tag/1.5.0)
+
+### Added
+
+- Support for Saudi Riyal (SAR) currency and checkout validation.
+- Transaction metadata capture for KSA wallets (Samsung Pay and MADA).
+- Cancel button on hosted payment page with basket restoration.
+- Updated the UAE onboarding link to the current apply.network.ae self-onboarding production address, and added the
+  KSA self-onboarding link. Existing wording, styling and plugin behaviour are unchanged.
+- Partial capture order handling and cumulative amount tracking.
+- Account Funding Transaction (AFT) support for cross-border payments.
+
+### Fixed
+
+- Include full amount in void request payloads for authorised SAR orders.
+- Prevent duplicate gateway calls on repeat void attempts for reversed authorisations.
+- Cumulative captured totals being overwritten during successive partial captures.
+- Cron reconciliation incorrectly cancelling partially captured orders.
+- Validation logic allowing malformed gateway capture responses.
+- Redundant branching logic in order confirmation email dispatch.
+- N-Genius disappearing at checkout for stores whose currency is not AED or SAR. N-Genius is now offered for every
+  currency the gateway supports; currencies not routed to the optional second outlet use the primary outlet.
+- Orders partially captured in 1.4.2 being rewritten by the reconciliation cron. Captured amounts are backfilled on
+  upgrade.
+- Partial capture reconciliation only ever checking the newest orders. Every partially captured order is now reconciled
+  in turn.
+- A failed or pending capture being recorded as successful.
+- The 'Continue Shopping' label on the payment page not being translatable.
+- Existing payment information being overwritten when a capture is recorded by the cron.
+
+### Improved
+
+- Compatibility with Adobe Commerce 2.4.9 and PHP 8.5.
+- Codebase cleanup: resolved static analysis issues, removed unused dependencies, and cleaned up redundant documentation
+  blocks.
+
 ## [[1.4.2]](https://github.com/network-international/ngenius-magento-plugin/releases/tag/1.4.2)
 
 ### Fixed

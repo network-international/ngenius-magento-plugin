@@ -14,8 +14,6 @@ class PaymentAction implements OptionSourceInterface
 {
     /**
      * Options getter
-     *
-     * @return array
      */
     public function toOptionArray(): array
     {
