@@ -27,6 +27,8 @@ use NetworkInternational\NGenius\Gateway\Request\TokenRequest;
 use NetworkInternational\NGenius\Model\Email\OrderSender;
 use NetworkInternational\NGenius\Setup\Patch\Data\DataPatch;
 use Ngenius\NgeniusCommon\Processor\ApiProcessor;
+use Ngenius\NgeniusCommon\Processor\TransactionProcessor;
+use Ngenius\NgeniusCommon\Formatter\ValueFormatter;
 use Psr\Log\LoggerInterface;
 
 class OrderStatusService
@@ -41,6 +43,9 @@ class OrderStatusService
     private const         NGENIUS_AUTHORISED = 'AUTHORISED';
     private const         NGENIUS_CAPTURED   = 'CAPTURED';
     private const         NGENIUS_PURCHASED  = 'PURCHASED';
+    private const         NGENIUS_PARTIALLY_CAPTURED = 'PARTIALLY_CAPTURED';
+    private const         PARTIAL_CAPTURED_STATUS = 'ngenius_partially_captured';
+    private const         PARTIAL_CAPTURE_BATCH_SIZE = 5;
 
     /**
      * @var Config $config Configuration settings for the N-Genius gateway.
@@ -61,21 +66,6 @@ class OrderStatusService
      * @var OrderFactory $orderFactory Factory for creating order instances.
      */
     private OrderFactory $orderFactory;
-
-    /**
-     * @var Curl $curl HTTP client for making API requests.
-     */
-    private Curl $curl;
-
-    /**
-     * @var TokenRequest $tokenRequest Handles token requests for the N-Genius API.
-     */
-    private TokenRequest $tokenRequest;
-
-    /**
-     * @var TransactionFetch $transaction Fetches transaction details from the N-Genius API.
-     */
-    private TransactionFetch $transaction;
 
     /**
      * @var ResourceConnection $resourceConnection Provides access to the database connection.
@@ -145,24 +135,10 @@ class OrderStatusService
     private InvoiceRepositoryInterface $invoiceRepository;
 
     /**
-     * @param Config $config
-     * @param OrderRepositoryInterface $orderRepository
-     * @param LoggerInterface $logger
-     * @param OrderFactory $orderFactory
-     * @param Curl $curl
-     * @param TokenRequest $tokenRequest
-     * @param TransactionFetch $transaction
-     * @param ResourceConnection $resourceConnection
-     * @param InvoiceSender $invoiceSender
-     * @param CheckoutSession $checkoutSession
-     * @param InvoiceService $invoiceService
-     * @param OrderSender $orderSender
-     * @param BuilderInterface $transactionBuilder
-     * @param TransactionFactory $transactionFactory
-     * @param NgeniusApiService $ngeniusApiService
-     * @param ManagerInterface $messageManager
-     * @param InvoiceRepositoryInterface $invoiceRepository
+     * @var KsaWalletDataExtractor $ksaWalletDataExtractor Extracts KSA wallet metadata from N-Genius responses.
      */
+    private KsaWalletDataExtractor $ksaWalletDataExtractor;
+
     public function __construct(
         Config $config,
         OrderRepositoryInterface $orderRepository,
@@ -181,14 +157,12 @@ class OrderStatusService
         NgeniusApiService $ngeniusApiService,
         ManagerInterface $messageManager,
         InvoiceRepositoryInterface $invoiceRepository,
+        ?KsaWalletDataExtractor $ksaWalletDataExtractor = null,
     ) {
         $this->config             = $config;
         $this->orderRepository    = $orderRepository;
         $this->logger             = $logger;
         $this->orderFactory       = $orderFactory;
-        $this->curl               = $curl;
-        $this->tokenRequest       = $tokenRequest;
-        $this->transaction        = $transaction;
         $this->resourceConnection = $resourceConnection;
         $this->invoiceSender      = $invoiceSender;
         $this->checkoutSession    = $checkoutSession;
@@ -199,6 +173,7 @@ class OrderStatusService
         $this->ngeniusApiService  = $ngeniusApiService;
         $this->messageManager     = $messageManager;
         $this->invoiceRepository  = $invoiceRepository;
+        $this->ksaWalletDataExtractor = $ksaWalletDataExtractor ?? new KsaWalletDataExtractor();
     }
 
     /**
@@ -217,8 +192,6 @@ class OrderStatusService
      * Sets the initial status and state for the given order.
      *
      * @param Order $order The order instance to update.
-     *
-     * @return void
      */
     public function setInitialStatus(Order $order): void
     {
@@ -257,8 +230,6 @@ class OrderStatusService
      * are processed in one execution to avoid timeouts.
      *
      * @param array $orderItems The list of order items to process.
-     *
-     * @return void
      */
     public function processNormalOrders(array $orderItems): void
     {
@@ -300,7 +271,7 @@ class OrderStatusService
             $orderRef    = (string)($orderItem->getData('reference') ?? $orderItem->getReference());
             $incrementId = (string)($orderItem->getData('order_id') ?? $orderItem->getOrderId());
 
-            if (!$incrementId) {
+            if ($incrementId === '' || $incrementId === '0') {
                 $this->logger->info("N-GENIUS: Missing order increment ID");
                 continue;
             }
@@ -357,17 +328,134 @@ class OrderStatusService
     }
 
     /**
+     * Reconciles partially captured orders with the gateway, recording captures made since
+     * the last run (e.g. from the N-Genius portal).
+     *
+     * Unlike processNormalOrders(), rows are never marked as 'cron' first, so a failed fetch
+     * leaves the row to be retried on the next run, and orders are never cancelled because
+     * money has already been captured on them.
+     *
+     * @param array $orderItems The partially captured order rows to reconcile.
+     */
+    public function processPartiallyCapturedOrders(array $orderItems): void
+    {
+        $counter = 0;
+        foreach ($orderItems as $row) {
+            if ($counter >= self::PARTIAL_CAPTURE_BATCH_SIZE) {
+                $this->logger->info(
+                    "N-GENIUS: Breaking loop at " . self::PARTIAL_CAPTURE_BATCH_SIZE
+                    . " partially captured orders to avoid timeout"
+                );
+                break;
+            }
+
+            $orderItem   = is_array($row) ? new DataObject($row) : $row;
+            $orderRef    = (string)$orderItem->getData('reference');
+            $incrementId = (string)$orderItem->getData('order_id');
+
+            $order = $this->orderFactory->create()->loadByIncrementId($incrementId);
+            if (!$order->getId()) {
+                $this->logger->info("N-GENIUS: Magento order not found for Increment ID: {$incrementId}");
+                continue;
+            }
+
+            $counter++;
+            // Stamp before the gateway call so a failing or unchanged order still goes to the
+            // back of the queue and cannot starve the others
+            $this->markReconciled($orderItem);
+            try {
+                $result = $this->ngeniusApiService->getResponseAPI($orderRef, (int)$order->getStoreId());
+                $paymentState = $result[self::NGENIUS_EMBEDED]['payment'][0]['state'] ?? '';
+
+                if ($paymentState === '') {
+                    $this->logger->info(
+                        "N-GENIUS: Payment result not found for partially captured order {$incrementId}, "
+                        . "will retry on the next run"
+                    );
+                    continue;
+                }
+
+                $apiProcessor  = new ApiProcessor($result);
+                $paymentResult = $apiProcessor->getPaymentResult();
+                $paymentId     = $apiProcessor->getPaymentId();
+                $this->setNgeniusState($paymentState);
+
+                if ($paymentState === self::NGENIUS_PARTIALLY_CAPTURED || $paymentState === self::NGENIUS_CAPTURED) {
+                    $capturedAmount = $this->orderSale($order, $paymentResult, $paymentId);
+                    if ($capturedAmount === null) {
+                        // Nothing captured since the last run
+                        continue;
+                    }
+
+                    $this->updateTable(
+                        [
+                            'entity_id'    => $order->getId(),
+                            'payment_id'   => $paymentId,
+                            'status'       => $order->getStatus(),
+                            'captured_amt' => $capturedAmount,
+                        ],
+                        $orderItem
+                    );
+                } else {
+                    // e.g. refunded or the remaining authorisation reversed: record it, but
+                    // leave the order for the merchant rather than cancelling captured funds
+                    $order->addCommentToStatusHistory(
+                        __(
+                            'N-Genius reports payment state %1 for this partially captured order. '
+                            . 'No automatic action was taken.',
+                            $paymentState
+                        )
+                    );
+                    $this->orderRepository->save($order);
+
+                    $this->updateTable(
+                        [
+                            'entity_id'  => $order->getId(),
+                            'payment_id' => $paymentId,
+                        ],
+                        $orderItem
+                    );
+                }
+            } catch (\Exception $e) {
+                $this->logger->info('N-GENIUS: exception ' . $e->getMessage());
+                $order->addCommentToStatusHistory(__('N-GENIUS: Exception ' . $e->getMessage()));
+                $this->orderRepository->save($order);
+            }
+        }
+    }
+
+    /**
+     * Records that a partially captured row has just been reconciled, for the cron's rotation.
+     */
+    private function markReconciled(DataObject $orderItem): void
+    {
+        $nid = $orderItem->getData('nid');
+        if (!$nid) {
+            return;
+        }
+
+        try {
+            $connection = $this->resourceConnection->getConnection();
+            $connection->update(
+                $connection->getTableName('ngenius_networkinternational_sales_order'),
+                ['last_reconciled_at' => date('Y-m-d H:i:s')],
+                $connection->quoteInto('nid = ?', $nid)
+            );
+        } catch (\Exception $e) {
+            $this->logger->info('N-GENIUS: could not stamp last_reconciled_at: ' . $e->getMessage());
+        }
+    }
+
+    /**
      * Processes a list of Pay By Link (PBL) orders, updating their state and status.
      * Interacts with the N-Genius API to handle payment processing for PBL orders.
      * Includes logging, error handling, and skips non-N-Genius orders.
      *
      * @param array $pblOrderItems The list of PBL order items to process.
-     *
-     * @return void
      */
     public function processPBLOrders(array $pblOrderItems): void
     {
-        if (empty($pblOrderItems)) {
+        if ($pblOrderItems === []) {
             $this->logger->info("N-GENIUS PBL: No PBL orders to process");
             return;
         }
@@ -462,6 +550,12 @@ class OrderStatusService
             $dataTable['status'] = $order->getStatus();
         } elseif ($this->ngeniusState === self::NGENIUS_STARTED || $this->ngeniusState === self::NGENIUS_AWAIT3DS) {
             $dataTable['status'] = Order::STATE_PENDING_PAYMENT;
+        } elseif ($this->ngeniusState === self::NGENIUS_PARTIALLY_CAPTURED) {
+            $capturedAmount = $this->orderSale($order, $paymentResult, $paymentId);
+            if ($capturedAmount !== null) {
+                $dataTable['captured_amt'] = $capturedAmount;
+            }
+            $dataTable['status'] = self::PARTIAL_CAPTURED_STATUS;
         } else {
             // Authorisation has failed - cancel order
             // Reverse reserved stock
@@ -545,7 +639,6 @@ class OrderStatusService
      * @param array $paymentResult The payment result data.
      * @param string $paymentId The payment ID.
      *
-     * @return void
      * @throws Exception
      * @throws NoSuchEntityException
      */
@@ -555,7 +648,7 @@ class OrderStatusService
             $payment = $order->getPayment();
             $payment->setLastTransId($paymentId);
             $payment->setTransactionId($paymentId);
-            $payment->setAdditionalInformation(['paymentResult' => json_encode($paymentResult)]);
+            $payment->setAdditionalInformation('paymentResult', json_encode($paymentResult));
             $payment->setIsTransactionClosed(false);
             $formatedPrice = $order->getBaseCurrency()->formatTxt($order->getGrandTotal());
 
@@ -595,19 +688,23 @@ class OrderStatusService
      * @param string|null $status The new status for the order.
      * @param string $message The message to be added to the order history.
      *
-     * @return void
      * @throws NoSuchEntityException If the entity does not exist.
      */
-    private function updateOrderStatus(Order $order, ?string $status, string $message): void
+    private function updateOrderStatus(
+        Order $order,
+        ?string $status,
+        string $message,
+        bool $allowCustomSuccessStatus = true
+    ): void
     {
         //Check For Custom Order Status on Payment Complete
         $storeId = $order->getStoreId();
 
-        if ($this->config->getCustomSuccessOrderStatus($storeId) != null) {
+        if ($allowCustomSuccessStatus && $this->config->getCustomSuccessOrderStatus($storeId) != null) {
             $status = $this->config->getCustomSuccessOrderStatus($storeId);
         }
 
-        if ($this->config->getCustomSuccessOrderState($storeId) != null) {
+        if ($allowCustomSuccessStatus && $this->config->getCustomSuccessOrderState($storeId) != null) {
             $order->setState($this->config->getCustomSuccessOrderState($storeId));
         }
 
@@ -624,20 +721,42 @@ class OrderStatusService
      *
      * @return float|null The captured amount or null if the state is not captured or purchased.
      */
-    public function orderSale(object $order, array $paymentResult, string $paymentId): ?float
+    public function orderSale(Order $order, array $paymentResult, string $paymentId): ?float
     {
-        if ($this->ngeniusState !== self::NGENIUS_CAPTURED && $this->ngeniusState !== self::NGENIUS_PURCHASED) {
+        if (
+            $this->ngeniusState !== self::NGENIUS_CAPTURED
+            && $this->ngeniusState !== self::NGENIUS_PURCHASED
+            && $this->ngeniusState !== self::NGENIUS_PARTIALLY_CAPTURED
+        ) {
+            return null;
+        }
+
+        $grandTotal       = (float)$order->getGrandTotal();
+        $existingCaptured = $this->getStoredCapturedAmount($order);
+        $gatewayCaptured  = $this->getGatewayCapturedTotal($order, $paymentResult);
+        $isPartialCapture = $this->ngeniusState === self::NGENIUS_PARTIALLY_CAPTURED;
+
+        if ($isPartialCapture) {
+            $capturedAmount = min($gatewayCaptured, $grandTotal);
+        } else {
+            // PURCHASE responses may carry no individual capture entries
+            $capturedAmount = $gatewayCaptured > 0 ? $gatewayCaptured : $grandTotal;
+        }
+        $historyAmount = round(max($capturedAmount - $existingCaptured, 0), 4);
+
+        // Already recorded by the admin capture or an earlier cron run: nothing new to add
+        if ($historyAmount <= 0 && ($existingCaptured > 0 || $isPartialCapture)) {
             return null;
         }
 
         $payment = $order->getPayment();
         $payment->setLastTransId($paymentId);
         $payment->setTransactionId($paymentId);
-        $payment->setAdditionalInformation(['paymentResult' => json_encode($paymentResult)]);
+        // Key/value form: the array form replaces everything already stored on the payment
+        $payment->setAdditionalInformation('paymentResult', json_encode($paymentResult));
         $payment->setIsTransactionClosed(false);
 
-        $grandTotal = (float)$order->getGrandTotal();
-        $formatted  = $order->getBaseCurrency()->formatTxt($grandTotal);
+        $formatted = $order->getBaseCurrency()->formatTxt($historyAmount);
 
         $paymentData = [
             'Card Type'   => $paymentResult['paymentMethod']['name'] ?? '',
@@ -645,13 +764,15 @@ class OrderStatusService
             'Amount'      => $formatted,
         ];
 
-        $transactionId = $paymentResult['reference'] ?? $paymentId;
+        // Key the Magento transaction by the gateway capture, as CaptureValidator does, so the
+        // same capture recorded by the admin flow and by cron resolves to a single transaction
+        $transactionId = $this->getLastCaptureId($paymentResult) ?: ($paymentResult['reference'] ?? $paymentId);
 
         $transactionBuilder = $this->transactionBuilder
             ->setPayment($payment)
             ->setOrder($order)
             ->setTransactionId($transactionId)
-            ->setAdditionalInformation([Transaction::RAW_DETAILS => (array)$paymentData])
+            ->setAdditionalInformation([Transaction::RAW_DETAILS => $paymentData])
             ->setAdditionalInformation(['paymentResult' => json_encode($paymentResult)])
             ->setFailSafe(true)
             ->build(TransactionInterface::TYPE_CAPTURE);
@@ -660,14 +781,80 @@ class OrderStatusService
         $payment->setParentTransactionId(null);
         $payment->save();
 
-        $message = 'The payment has been approved and the captured amount is ' . $formatted;
+        if ($isPartialCapture && $capturedAmount < $grandTotal) {
+            $order->setState(Order::STATE_PROCESSING);
+            $message = 'Partial capture processed. Captured amount in this transaction is '
+                . $formatted
+                . '. Total captured amount is '
+                . $order->getBaseCurrency()->formatTxt($capturedAmount)
+                . '.';
+            $this->updateOrderStatus($order, self::PARTIAL_CAPTURED_STATUS, $message, false);
+        } else {
+            $message = 'The payment has been approved and the captured amount is ' . $formatted;
+            $targetStatus = $order->canShip() ? Order::STATE_PROCESSING : Order::STATE_COMPLETE;
+            $this->updateOrderStatus($order, $targetStatus, $message);
+        }
 
-        $targetStatus = $order->canShip() ? Order::STATE_PROCESSING : Order::STATE_COMPLETE;
-        $this->updateOrderStatus($order, $targetStatus, $message);
+        // Partial invoices are created by Magento's own invoice/capture flow; only the gateway
+        // knows the amount of a partial capture, not which items it covers
+        if (!$isPartialCapture) {
+            $this->updateInvoice($order, true, $transactionId);
+        }
 
-        $this->updateInvoice($order, true, $transactionId);
+        return $capturedAmount;
+    }
 
-        return $grandTotal;
+    /**
+     * Reads the currently stored captured amount for an order from the custom N-Genius table.
+     */
+    private function getStoredCapturedAmount(Order $order): float
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $tableName  = $connection->getTableName('ngenius_networkinternational_sales_order');
+        $select     = $connection->select()
+            ->from($tableName, ['captured_amt'])
+            ->where('order_id = ?', $order->getIncrementId())
+            ->limit(1);
+
+        $capturedAmount = $connection->fetchOne($select);
+
+        return $capturedAmount !== false ? (float)$capturedAmount : 0.0;
+    }
+
+    /**
+     * Sums the successful captures on the payment, converted from minor units.
+     *
+     * The payment's own amount.value is the authorised total, not what was captured, so the
+     * individual captures under _embedded['cnp:capture'] are used instead.
+     */
+    private function getGatewayCapturedTotal(Order $order, array $paymentResult): float
+    {
+        $capturedMinorUnits = (new TransactionProcessor($paymentResult))->getTotalCaptured();
+        if ($capturedMinorUnits <= 0) {
+            return 0.0;
+        }
+
+        $currencyCode = $paymentResult['amount']['currencyCode'] ?? $order->getOrderCurrencyCode();
+
+        return (float)ValueFormatter::intToFloatRepresentation(
+            (string)$currencyCode,
+            (int)round($capturedMinorUnits)
+        );
+    }
+
+    /**
+     * Gets the gateway id of the most recent capture on the payment, or '' if there is none.
+     */
+    private function getLastCaptureId(array $paymentResult): string
+    {
+        $captures = $paymentResult[self::NGENIUS_EMBEDED][ApiProcessor::NGENIUS_CAPTURE_LITERAL] ?? null;
+        if (!is_array($captures) || $captures === []) {
+            return '';
+        }
+
+        $transactionProcessor = new TransactionProcessor($paymentResult);
+
+        return $transactionProcessor->getTransactionID($transactionProcessor->getLastCaptureTransaction());
     }
 
     /**
@@ -676,8 +863,6 @@ class OrderStatusService
      * @param ApiProcessor $apiProcessor The API processor instance.
      * @param object $orderItem The order item being processed.
      * @param string $action The action to be performed on the order.
-     *
-     * @return void
      */
     public function processOrder(
         ApiProcessor $apiProcessor,
@@ -738,6 +923,14 @@ class OrderStatusService
         $dataTable['entity_id']  = $order->getId();
         $dataTable['payment_id'] = $paymentId;
 
+        // Extract KSA wallet metadata (isSaudiPaymentEnabled / isSamsungPayV2 / maskedVirtualPan)
+        // from the order level response. Missing fields (non-KSA / UAE orders) are simply
+        // omitted, preserving whatever value already exists in the database.
+        $dataTable = array_merge(
+            $dataTable,
+            $this->ksaWalletDataExtractor->extract($apiProcessor->getResponse())
+        );
+
         $this->updateTable($dataTable, $orderItem);
     }
 
@@ -747,8 +940,6 @@ class OrderStatusService
      * @param InvoiceInterface|Invoice $invoice The invoice instance.
      * @param string|null $transactionId The transaction ID for the invoice.
      * @param object $order The order instance.
-     *
-     * @return void
      */
     public function doUpdateInvoice(
         InvoiceInterface|Invoice $invoice,
@@ -782,8 +973,6 @@ class OrderStatusService
      * @param object $order The order instance.
      * @param bool $flag Indicates whether to update or cancel the invoice.
      * @param string|null $transactionId The transaction ID for the invoice.
-     *
-     * @return void
      */
     public function updateInvoice(object $order, bool $flag, ?string $transactionId = null): void
     {
@@ -794,7 +983,10 @@ class OrderStatusService
                 }
             } else {
                 foreach ($order->getInvoiceCollection() as $invoice) {
-                    $this->doUpdateInvoice($invoice, $transactionId, $order);
+                    // Paying an already paid invoice again double counts the order's paid totals
+                    if ((int)$invoice->getState() === Invoice::STATE_OPEN) {
+                        $this->doUpdateInvoice($invoice, $transactionId, $order);
+                    }
                 }
             }
         } elseif ($flag) {
@@ -846,6 +1038,21 @@ class OrderStatusService
                 $updateData['captured_amt'] = $data['captured_amt'];
             }
 
+            // KSA wallet metadata: only write keys that were actually extracted from the
+            // response so that existing DB values are preserved (safety rule) when a given
+            // response payload omits the root level flags (e.g. direct capture responses).
+            foreach (
+                [
+                    KsaWalletDataExtractor::FIELD_IS_SAUDI_PAYMENT_ENABLED,
+                    KsaWalletDataExtractor::FIELD_IS_SAMSUNG_PAY_V2,
+                    KsaWalletDataExtractor::FIELD_MASKED_VIRTUAL_PAN,
+                ] as $ksaField
+            ) {
+                if (array_key_exists($ksaField, $data)) {
+                    $updateData[$ksaField] = $data[$ksaField];
+                }
+            }
+
             $updateData = array_filter(
                 $updateData,
                 static fn($v) => $v !== null
@@ -864,8 +1071,6 @@ class OrderStatusService
 
     /**
      * Gets the current N-Genius state.
-     *
-     * @return string|null
      */
     public function getNgeniusState(): ?string
     {
@@ -874,9 +1079,6 @@ class OrderStatusService
 
     /**
      * Sets the N-Genius state.
-     *
-     * @param string $state
-     * @return void
      */
     public function setNgeniusState(string $state): void
     {

@@ -94,39 +94,13 @@ class PurchaseRefund implements ObserverInterface
         'base_weee_tax_disposition',
         'base_weee_tax_row_disposition',
     ];
-    /**
-     * @var CreditmemoRepositoryInterface
-     */
     private CreditmemoRepositoryInterface $creditmemoRepository;
-    /**
-     * @var InvoiceRepositoryInterface
-     */
     private InvoiceRepositoryInterface $invoiceRepository;
-    /**
-     * @var \Psr\Log\LoggerInterface
-     */
     private LoggerInterface $logger;
-    /**
-     * @var CoreFactory
-     */
     private CoreFactory $coreFactory;
-    /**
-     * @var Config
-     */
     private Config $config;
-    /**
-     * @var StoreManagerInterface
-     */
     private StoreManagerInterface $storeManager;
 
-    /**
-     * @param LoggerInterface $logger
-     * @param CoreFactory $coreFactory
-     * @param Config $config
-     * @param StoreManagerInterface $storeManager
-     * @param CreditmemoRepositoryInterface $creditmemoRepository
-     * @param InvoiceRepositoryInterface $invoiceRepository
-     */
     public function __construct(
         LoggerInterface $logger,
         CoreFactory $coreFactory,
@@ -191,10 +165,7 @@ class PurchaseRefund implements ObserverInterface
     /**
      * Updates credit memo for order
      *
-     * @param Creditmemo $creditMemo
-     * @param Invoice $invoice
      *
-     * @return void
      * @throws Exception
      */
     private function setCreditMemoValues(Creditmemo &$creditMemo, Invoice $invoice): void
@@ -209,10 +180,7 @@ class PurchaseRefund implements ObserverInterface
     /**
      * Updates refund data for invoice
      *
-     * @param Creditmemo $creditMemo
-     * @param Invoice $invoice
      *
-     * @return void
      * @throws Exception
      */
     private function setInvoiceRefundedValues(Creditmemo $creditMemo, Invoice &$invoice): void
@@ -225,10 +193,7 @@ class PurchaseRefund implements ObserverInterface
     /**
      * Updates credit memo refund item data
      *
-     * @param Creditmemo $creditMemo
-     * @param Invoice $invoice
      *
-     * @return void
      * @throws Exception
      */
     private function setCreditMemoRefundedQuantities(Creditmemo &$creditMemo, Invoice $invoice): void
@@ -261,9 +226,7 @@ class PurchaseRefund implements ObserverInterface
     /**
      * Updates the order items(s)
      *
-     * @param array $creditMemoItems
      *
-     * @return void
      */
     private function setOrderItemValues(array $creditMemoItems): void
     {
@@ -285,10 +248,7 @@ class PurchaseRefund implements ObserverInterface
     /**
      * Sets order refund quantities
      *
-     * @param Order $order
-     * @param Creditmemo $creditMemo
      *
-     * @return void
      */
     private function setOrderRefundedQuantities(Order &$order, Creditmemo $creditMemo): void
     {

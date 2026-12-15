@@ -10,14 +10,8 @@ use NetworkInternational\NGenius\Model\CoreFactory;
 
 class OrderShipped implements ObserverInterface
 {
-    /**
-     * @var CoreFactory
-     */
     protected CoreFactory $coreFactory;
 
-    /**
-     * @param CoreFactory $coreFactory
-     */
     public function __construct(
         CoreFactory $coreFactory,
     ) {
@@ -27,9 +21,7 @@ class OrderShipped implements ObserverInterface
     /**
      * Forces order into processing for ship action
      *
-     * @param Observer $observer
      *
-     * @return void
      */
     public function execute(Observer $observer): void
     {

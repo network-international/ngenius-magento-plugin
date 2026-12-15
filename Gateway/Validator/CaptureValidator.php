@@ -6,6 +6,7 @@ use Magento\Payment\Gateway\Helper\SubjectReader;
 use Magento\Payment\Gateway\Validator\AbstractValidator;
 use Magento\Payment\Gateway\Validator\ResultInterface;
 use Magento\Payment\Gateway\Validator\ResultInterfaceFactory;
+use Magento\Sales\Model\Order;
 use Magento\Sales\Model\Order\Payment\Transaction;
 use Magento\Sales\Model\Order\Payment\Transaction\BuilderInterface;
 use Magento\Sales\Model\OrderFactory;
@@ -19,27 +20,15 @@ use Magento\Sales\Api\OrderRepositoryInterface;
  */
 class CaptureValidator extends AbstractValidator
 {
-    /**
-     * @var OrderRepositoryInterface
-     */
+    private const PARTIAL_CAPTURED_STATUS = 'ngenius_partially_captured';
+
     protected OrderRepositoryInterface $orderRepository;
-    /**
-     * @var BuilderInterface
-     */
     protected BuilderInterface $transactionBuilder;
 
-    /**
-     * @var OrderFactory
-     */
     protected OrderFactory $orderFactory;
 
     /**
      * CaptureValidator constructor.
-     *
-     * @param ResultInterfaceFactory $resultFactory
-     * @param BuilderInterface $transactionBuilder
-     * @param OrderFactory $orderFactory
-     * @param OrderRepositoryInterface $orderRepository
      */
     public function __construct(
         ResultInterfaceFactory $resultFactory,
@@ -69,32 +58,59 @@ class CaptureValidator extends AbstractValidator
 
         $order = $this->orderRepository->get($orderAdapter->getId());
 
-        if (!isset($response['result']) && !is_array($response['result'])) {
+        if (!isset($response['result']) || !is_array($response['result'])) {
             return $this->createResult(
                 false,
                 [__('Invalid capture transaction.')]
             );
+        } elseif (($response['result']['last_capture_state'] ?? '') !== 'SUCCESS') {
+            return $this->createResult(
+                false,
+                [__('The capture was not successful at N-Genius, so it has not been recorded.')]
+            );
         } else {
+            $totalCapturedAmount = (float)($response['result']['captured_amt'] ?? 0);
+            $lastCapturedAmount  = (float)($response['result']['last_captured_amt'] ?? $totalCapturedAmount);
+            $isPartialCapture    = ($response['result']['order_status'] ?? '') === self::PARTIAL_CAPTURED_STATUS;
+
             $paymentData = [
-                'Captured Amount' =>
-                    $order->getBaseCurrency()->formatTxt($response['result']['captured_amt'])
+                'Captured Amount'       => $order->getBaseCurrency()->formatTxt($totalCapturedAmount),
+                'Captured This Request' => $order->getBaseCurrency()->formatTxt($lastCapturedAmount),
             ];
             $payment->setTransactionId($response['result']['payment_id']);
             $transaction = $this->transactionBuilder->setPayment($payment)
                 ->setOrder($order)
                 ->setTransactionId($response['result']['payment_id'])
                 ->setAdditionalInformation(
-                    [Transaction::RAW_DETAILS => (array)$paymentData]
+                    [Transaction::RAW_DETAILS => $paymentData]
                 )
                 ->setFailSafe(true)
                 ->build(
                     TransactionInterface::TYPE_CAPTURE
                 );
             $payment->addTransactionCommentsToOrder($transaction, null);
+
+            if ($isPartialCapture) {
+                $order->setState(Order::STATE_PROCESSING);
+                $order->setStatus(self::PARTIAL_CAPTURED_STATUS);
+                $historyMessage = __(
+                    'Partial capture processed: %1 captured in this request. Total captured amount: %2.',
+                    $order->getBaseCurrency()->formatTxt($lastCapturedAmount),
+                    $order->getBaseCurrency()->formatTxt($totalCapturedAmount)
+                );
+            } else {
+                $order->setState($order->canShip() ? Order::STATE_PROCESSING : Order::STATE_COMPLETE);
+                $order->setStatus($response['result']['order_status']);
+                $historyMessage = __(
+                    'Capture processed successfully. Captured amount: %1.',
+                    $order->getBaseCurrency()->formatTxt($lastCapturedAmount)
+                );
+            }
+
             $this->orderRepository->save($order);
             $order->addStatusToHistory(
                 $response['result']['order_status'],
-                'The capture has been processed successfully.',
+                $historyMessage,
                 false
             );
             $this->orderRepository->save($order);

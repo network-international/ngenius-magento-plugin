@@ -14,41 +14,23 @@ class ProductSaveAfter implements ObserverInterface
 {
     // phpcs:disable PSR2.Methods.MethodDeclaration.Underscore
     // phpcs:disable PSR2.Classes.PropertyDeclaration.Underscore
-
-    /**
-     * @var ObjectManagerInterface
-     */
     protected ObjectManagerInterface $objectManager;
-    /**
-     * @var ProductQty
-     */
     protected ProductQty $productQty;
-    /**
-     * @var StockManagementInterface
-     */
-    protected $stockManagement;
+    protected \Magento\CatalogInventory\Api\StockManagementInterface $stockManagement;
     /**
      * @var $stockRegistry
      */
-    protected $stockRegistry;
+    protected \Magento\CatalogInventory\Api\StockRegistryInterface $stockRegistry;
     /**
      *
      * @var $productCollection
      */
-    protected $productCollection;
+    protected \Magento\Catalog\Model\Product $productCollection;
     /**
      * @var CheckoutSession
      */
     private $checkoutSession;
 
-    /**
-     * @param ObjectManagerInterface $objectManager
-     * @param Session $checkoutSession
-     * @param ProductQty $productQty
-     * @param StockManagementInterface $stockManagement
-     * @param StockRegistryInterface $stockRegistry
-     * @param Product $productCollection
-     */
     public function __construct(
         \Magento\Framework\ObjectManagerInterface $objectManager,
         \Magento\Checkout\Model\Session $checkoutSession,
@@ -68,9 +50,7 @@ class ProductSaveAfter implements ObserverInterface
     /**
      * Customer register event handler
      *
-     * @param \Magento\Framework\Event\Observer $observer
      *
-     * @return void
      */
     public function execute(Observer $observer): void
     {

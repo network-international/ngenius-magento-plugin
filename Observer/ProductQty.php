@@ -15,13 +15,10 @@ use Magento\Quote\Model\Quote\Item as QuoteItem;
 class ProductQty
 {
     // phpcs:disable PSR2.Methods.MethodDeclaration.Underscore
-
     /**
      * Prepare array with information about used product qty and product stock item
      *
-     * @param array $relatedItems
      *
-     * @return array
      */
     public function getProductQty(array $relatedItems): array
     {
@@ -47,10 +44,7 @@ class ProductQty
     /**
      * Adds stock item qty to $items (creates new entry or increments existing one)
      *
-     * @param QuoteItem $quoteItem
-     * @param array $items
      *
-     * @return void
      */
     protected function addItemToQtyArray(QuoteItem $quoteItem, array &$items): void
     {

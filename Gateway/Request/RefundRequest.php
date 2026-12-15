@@ -26,39 +26,18 @@ class RefundRequest implements BuilderInterface
 {
     use Formatter;
 
-    /**
-     * @var Config
-     */
     protected Config $config;
 
-    /**
-     * @var TokenRequest
-     */
     protected TokenRequest $tokenRequest;
 
-    /**
-     * @var StoreManagerInterface
-     */
     protected StoreManagerInterface $storeManager;
 
-    /**
-     * @var CoreFactory
-     */
     protected CoreFactory $coreFactory;
 
-    /**
-     * @var OrderInterface
-     */
     protected OrderInterface $orderInterface;
 
     /**
      * RefundRequest constructor.
-     *
-     * @param Config $config
-     * @param TokenRequest $tokenRequest
-     * @param StoreManagerInterface $storeManager
-     * @param CoreFactory $coreFactory
-     * @param OrderInterface $orderInterface
      */
     public function __construct(
         Config $config,
@@ -77,9 +56,7 @@ class RefundRequest implements BuilderInterface
     /**
      * Builds ENV request
      *
-     * @param array $buildSubject
      *
-     * @return array
      * @throws \Magento\Framework\Exception\CouldNotSaveException
      * @throws \Magento\Framework\Exception\LocalizedException
      */
@@ -140,8 +117,6 @@ class RefundRequest implements BuilderInterface
     /**
      * Retrieves the refund object response and processes refund URL
      *
-     * @param string $token
-     * @param string $order_ref
      *
      * @return array Get response from api for order ref code end
      * Get response from api for order ref code end
@@ -172,10 +147,7 @@ class RefundRequest implements BuilderInterface
     /**
      * Gets API response
      *
-     * @param string $token
-     * @param string $order_ref
      *
-     * @return mixed
      * @throws NoSuchEntityException
      */
     public function getResponseApi(

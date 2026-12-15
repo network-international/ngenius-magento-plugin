@@ -60,48 +60,25 @@ class Payment implements HttpGetActionInterface
     public const NGENIUS_AUTHORISED = 'AUTHORISED';
     public const NGENIUS_PURCHASED  = 'PURCHASED';
     public const NGENIUS_CAPTURED   = 'CAPTURED';
+    public const NGENIUS_PARTIALLY_CAPTURED = 'PARTIALLY_CAPTURED';
     public const NGENIUS_FAILED     = 'FAILED';
     public const NGENIUS_VOIDED     = 'VOIDED';
 
     public const NGENIUS_EMBEDED = "_embedded";
-    /**
-     * @var Config
-     */
     protected Config $config;
 
-    /**
-     * @var TokenRequest
-     */
     protected TokenRequest $tokenRequest;
 
-    /**
-     * @var StoreManagerInterface
-     */
     protected StoreManagerInterface $storeManager;
 
-    /**
-     * @var TransferFactory
-     */
     protected TransferFactory $transferFactory;
 
-    /**
-     * @var TransactionFetch
-     */
     protected TransactionFetch $transaction;
 
-    /**
-     * @var CoreFactory
-     */
     protected CoreFactory $coreFactory;
 
-    /**
-     * @var BuilderInterface
-     */
     protected BuilderInterface $transactionBuilder;
 
-    /**
-     * @var ResultFactory
-     */
     protected ResultFactory $resultRedirect;
 
     /**
@@ -109,19 +86,10 @@ class Payment implements HttpGetActionInterface
      */
     protected ?string $error = null;
 
-    /**
-     * @var InvoiceService
-     */
     protected InvoiceService $invoiceService;
 
-    /**
-     * @var TransactionFactory
-     */
     protected TransactionFactory $transactionFactory;
 
-    /**
-     * @var InvoiceSender
-     */
     protected InvoiceSender $invoiceSender;
 
     /**
@@ -129,29 +97,14 @@ class Payment implements HttpGetActionInterface
      */
     protected array $orderStatus;
 
-    /**
-     * @var string
-     */
     protected ?string $ngeniusState;
 
-    /**
-     * @var OrderSender
-     */
     protected OrderSender $orderSender;
 
-    /**
-     * @var OrderFactory
-     */
     protected OrderFactory $orderFactory;
 
-    /**
-     * @var LoggerInterface
-     */
     protected LoggerInterface $logger;
 
-    /**
-     * @var Session
-     */
     protected Session $checkoutSession;
 
     /**
@@ -160,76 +113,20 @@ class Payment implements HttpGetActionInterface
      */
     protected ProductRepository $productRepository;
 
-    /**
-     * @var RequestInterface
-     */
     protected RequestInterface $request;
 
-    /**
-     * @var PageFactory
-     */
     protected PageFactory $pageFactory;
-    /**
-     * @var SerializerInterface
-     */
     protected SerializerInterface $serializer;
-    /**
-     * @var ManagerInterface
-     */
     protected ManagerInterface $messageManager;
-    /**
-     * @var Data
-     */
     protected Data $checkoutHelper;
-    /**
-     * @var OrderRepositoryInterface
-     */
     protected OrderRepositoryInterface $orderRepository;
-    /**
-     * @var Product
-     */
-    private Product $productCollection;
-    /**
-     * @var string
-     */
     private string $errorMessage = 'There is an error with the payment';
 
-    /**
-     * @var OrderStatusService
-     */
     private OrderStatusService $orderStatusService;
-    /**
-     * @var NgeniusApiService
-     */
     private NgeniusApiService $ngeniusApiService;
 
     /**
      * Payment constructor.
-     *
-     * @param ManagerInterface $messageManager
-     * @param PageFactory $pageFactory
-     * @param RequestInterface $request
-     * @param Data $checkoutHelper
-     * @param Config $config
-     * @param TokenRequest $tokenRequest
-     * @param StoreManagerInterface $storeManager
-     * @param TransferFactory $transferFactory
-     * @param TransactionFetch $transaction
-     * @param CoreFactory $coreFactory
-     * @param BuilderInterface $transactionBuilder
-     * @param ResultFactory $resultRedirect
-     * @param InvoiceService $invoiceService
-     * @param TransactionFactory $transactionFactory
-     * @param InvoiceSender $invoiceSender
-     * @param OrderSender $orderSender
-     * @param OrderFactory $orderFactory
-     * @param LoggerInterface $logger
-     * @param Session $checkoutSession
-     * @param Product $productCollection
-     * @param SerializerInterface $serializer
-     * @param OrderRepositoryInterface $orderRepository
-     * @param OrderStatusService $orderStatusService
-     * @param NgeniusApiService $ngeniusApiService
      */
     public function __construct(
         ManagerInterface $messageManager,
@@ -277,7 +174,6 @@ class Payment implements HttpGetActionInterface
         $this->logger             = $logger;
         $this->orderStatus        = DataPatch::getStatuses();
         $this->checkoutSession    = $checkoutSession;
-        $this->productCollection  = $productCollection;
         $this->serializer         = $serializer;
         $this->orderRepository    = $orderRepository;
         $this->orderStatusService = $orderStatusService;
@@ -286,8 +182,6 @@ class Payment implements HttpGetActionInterface
 
     /**
      * Default execute function.
-     *
-     * @return mixed
      */
     public function execute(): mixed
     {
@@ -308,7 +202,7 @@ class Payment implements HttpGetActionInterface
         $orderRef = $this->request->getParam('ref');
 
         $orderItems = $this->fetchOrder('reference', $orderRef);
-        if (!empty($orderItems)) {
+        if ($orderItems !== []) {
             $orderItem = reset($orderItems);
 
             if (!empty($orderItem['payment_id'])) {
@@ -353,10 +247,7 @@ class Payment implements HttpGetActionInterface
     /**
      * Fetch order details.
      *
-     * @param string $key
-     * @param string $value
      *
-     * @return array
      */
     public function fetchOrder(string $key, string $value): array
     {
@@ -373,7 +264,6 @@ class Payment implements HttpGetActionInterface
     /**
      * Get payment id from payment response
      *
-     * @param array $paymentResult
      *
      * @return false|string
      */
@@ -397,11 +287,30 @@ class Payment implements HttpGetActionInterface
 
         $startedOrdersSelect = $connection->select()
             ->from($tableName)
-            ->where('state IN (?, ?)', [self::NGENIUS_STARTED, self::NGENIUS_AWAIT3DS])
+            ->where(
+                'state IN (?, ?)',
+                [
+                    self::NGENIUS_STARTED,
+                    self::NGENIUS_AWAIT3DS,
+                ]
+            )
             ->where('created_at <= ?', date('Y-m-d H:i:s', strtotime('-1 hour')))
             ->order('nid DESC');
 
         $orderRows = $connection->fetchAll($startedOrdersSelect);
+
+        // Kept apart from pending orders: these must not get the one-shot 'cron' marker and
+        // must not use up the pending orders' per-run batch
+        $partiallyCapturedSelect = $connection->select()
+            ->from($tableName)
+            ->where('state = ?', self::NGENIUS_PARTIALLY_CAPTURED)
+            ->where('created_at <= ?', date('Y-m-d H:i:s', strtotime('-1 hour')))
+            // Least recently reconciled first (never-reconciled rows have NULL and sort first),
+            // so the per-run batch rotates through every order instead of the newest few
+            ->order('last_reconciled_at ASC')
+            ->order('nid ASC');
+
+        $partiallyCapturedRows = $connection->fetchAll($partiallyCapturedSelect);
 
         $pblOrdersSelect = $connection->select()
             ->from($tableName)
@@ -414,14 +323,23 @@ class Payment implements HttpGetActionInterface
         $orderItems    = array_map(fn($row) => new \Magento\Framework\DataObject($row), $orderRows);
         $pblOrderItems = array_map(fn($row) => new \Magento\Framework\DataObject($row), $pblOrderRows);
 
-        if (!empty($orderItems)) {
+        if ($orderItems !== []) {
             $this->logger->info("N-GENIUS: Found " . count($orderItems) . " unprocessed normal order(s)");
             $this->orderStatusService->processNormalOrders($orderItems);
         } else {
             $this->logger->info("N-GENIUS: No normal orders found for cron");
         }
 
-        if (!empty($pblOrderItems)) {
+        if ($partiallyCapturedRows !== []) {
+            $this->logger->info(
+                "N-GENIUS: Found " . count($partiallyCapturedRows) . " partially captured order(s) to reconcile"
+            );
+            $this->orderStatusService->processPartiallyCapturedOrders($partiallyCapturedRows);
+        } else {
+            $this->logger->info("N-GENIUS: No partially captured orders found for cron");
+        }
+
+        if ($pblOrderItems !== []) {
             $this->logger->info("N-GENIUS: Found " . count($pblOrderItems) . " unprocessed PBL order(s)");
             $this->orderStatusService->processPBLOrders($pblOrderItems);
         } else {

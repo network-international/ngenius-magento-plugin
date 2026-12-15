@@ -8,14 +8,8 @@ use NetworkInternational\NGenius\Model\ResourceModel\Core\CollectionFactory;
 
 class OrderAuthCaptured implements ObserverInterface
 {
-    /**
-     * @var CollectionFactory
-     */
     protected CollectionFactory $collectionFactory;
 
-    /**
-     * @param CollectionFactory $collectionFactory
-     */
     public function __construct(
         CollectionFactory $collectionFactory
     ) {
@@ -25,9 +19,7 @@ class OrderAuthCaptured implements ObserverInterface
     /**
      * Order capture observer to set custom order statuses accordingly
      *
-     * @param Observer $observer
      *
-     * @return void
      */
     public function execute(Observer $observer): void
     {

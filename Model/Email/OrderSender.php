@@ -21,23 +21,8 @@ use Psr\Log\LoggerInterface;
  */
 class OrderSender extends \Magento\Sales\Model\Order\Email\Sender\OrderSender
 {
-    /**
-     * @var Config
-     */
     private Config $config;
 
-    /**
-     * @param Template $templateContainer
-     * @param OrderIdentity $identityContainer
-     * @param SenderBuilderFactory $senderBuilderFactory
-     * @param LoggerInterface $logger
-     * @param Renderer $addressRenderer
-     * @param PaymentHelper $paymentHelper
-     * @param OrderResource $orderResource
-     * @param ScopeConfigInterface $globalConfig
-     * @param ManagerInterface $eventManager
-     * @param Config $config
-     */
     public function __construct(
         Template $templateContainer,
         OrderIdentity $identityContainer,
@@ -77,10 +62,7 @@ class OrderSender extends \Magento\Sales\Model\Order\Email\Sender\OrderSender
      * Otherwise, email will be sent later during running of
      * corresponding cron job.
      *
-     * @param Order $order
      * @param bool $forceSyncMode
-     *
-     * @return bool
      * @throws \Magento\Framework\Exception\LocalizedException
      */
     public function send(Order $order, $forceSyncMode = false): bool
@@ -96,10 +78,8 @@ class OrderSender extends \Magento\Sales\Model\Order\Email\Sender\OrderSender
             if (!$emailOnOrder) {
                 $sendOrder = true;
             }
-        } else {
-            if ($emailOnOrder) {
-                $sendOrder = true;
-            }
+        } elseif ($emailOnOrder) {
+            $sendOrder = true;
         }
 
         if ($paymentCode == \NetworkInternational\NGenius\Gateway\Config\Config::CODE && $sendOrder) {

@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!--
 /*
- * Copyright (c) 2022 NetworkInternational
+ * Copyright (c) 2026 NetworkInternational
  *
  * Author: App Inlet (Pty) Ltd
  *
@@ -32,6 +32,10 @@
     </event>
     <event name="sales_order_place_after">
         <observer name="ngenius_order_created" instance="NetworkInternational\NGenius\Observer\NgeniusOrderCreated"/>
+    </event>
+    <event name="payment_method_assign_data_ngeniusonline">
+        <observer name="ngenius_payment_data_assign"
+                  instance="NetworkInternational\NGenius\Observer\PaymentDataAssignObserver"/>
     </event>
 </config>
 

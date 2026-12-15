@@ -11,8 +11,6 @@ class OrderStatusProvider
 {
     /**
      * Get order statuses as options
-     *
-     * @return array
      */
     public function getOptions(): array
     {

@@ -24,6 +24,47 @@
             <!--/ko-->
         </div>
 
+        <!-- AFT Fields: shown only when AFT is enabled -->
+        <!-- ko if: isAftEnabled() -->
+        <div class="ngenius-aft-fields" style="margin: 1rem 0;">
+            <h4 style="font-size: 1rem; font-weight: 600; margin: 0 0 0.75rem;" data-bind="i18n: 'Beneficiary Details for AFT payments'"></h4>
+            <div class="field required" style="margin-bottom: 0.75rem;">
+                <label class="label" for="ngenius_aft_recipient_name">
+                    <span data-bind="i18n: 'Recipient Full Name'"></span>
+                    <span class="required" aria-hidden="true"> *</span>
+                </label>
+                <div class="control">
+                    <input type="text"
+                           id="ngenius_aft_recipient_name"
+                           name="payment[aft_recipient_name]"
+                           class="input-text"
+                           maxlength="30"
+                           autocomplete="off"
+                           data-bind="value: aftRecipientName, attr: {placeholder: $t('Enter recipient full name')}"
+                    />
+                </div>
+            </div>
+            <div class="field" style="margin-bottom: 0.75rem;">
+                <label class="label" for="ngenius_aft_purpose_of_payment">
+                    <span data-bind="i18n: 'Purpose of Payment (Optional)'"></span>
+                </label>
+                <div class="control">
+                    <input type="text"
+                           id="ngenius_aft_purpose_of_payment"
+                           name="payment[aft_purpose_of_payment]"
+                           class="input-text"
+                           maxlength="12"
+                           autocomplete="off"
+                           data-bind="value: aftPurposeOfPayment, attr: {placeholder: $t('e.g. FUNDING')}"
+                    />
+                </div>
+                <div class="field-tooltip">
+                    <span class="field-tooltip-content" data-bind="i18n: 'Max 12 characters. Leave blank to use the merchant default.'"></span>
+                </div>
+            </div>
+        </div>
+        <!-- /ko -->
+
         <div class="checkout-agreements-block">
             <!-- ko foreach: $parent.getRegion('before-place-order') -->
             <!-- ko template: getTemplate() --><!-- /ko -->

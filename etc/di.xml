@@ -1,24 +1,21 @@
 <?xml version="1.0"?>
-<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
 
-    <preference for="Magento\Sales\Model\Order\Email\Sender\OrderSender"
-                type="NetworkInternational\NGenius\Model\Email\OrderSender"/>
+    <preference for="Magento\Sales\Model\Order\Email\Sender\OrderSender" type="NetworkInternational\NGenius\Model\Email\OrderSender"/>
     <type name="Magento\Quote\Observer\Webapi\SubmitObserver">
         <arguments>
             <argument name="orderSender" xsi:type="object">NetworkInternational\NGenius\Model\Email\OrderSender
             </argument>
         </arguments>
     </type>
-    <type name="Magento\Checkout\Model\CompositeConfigProvider">
+    <!-- Currency Validator -->
+    <virtualType name="NGeniusValidatorPool" type="Magento\Payment\Gateway\Validator\ValidatorPool">
         <arguments>
-            <argument name="configProviders" xsi:type="array">
-                <item name="ngeniusonline" xsi:type="object">
-                    NetworkInternational\NGenius\Model\Checkout\ConfigProvider
-                </item>
+            <argument name="validators" xsi:type="array">
+                <item name="currency" xsi:type="string">NetworkInternational\NGenius\Gateway\Validator\CurrencyValidator</item>
             </argument>
         </arguments>
-    </type>
+    </virtualType>
 
     <!-- Payment Method Facade configuration -->
     <virtualType name="NGeniusFacade" type="Magento\Payment\Model\Method\Adapter">
@@ -28,11 +25,11 @@
             <argument name="infoBlockType" xsi:type="string">NetworkInternational\NGenius\Block\Info</argument>
             <argument name="valueHandlerPool" xsi:type="object">NGeniusValueHandlerPool</argument>
             <argument name="commandPool" xsi:type="object">NGeniusCommandPool</argument>
+            <argument name="validatorPool" xsi:type="object">NGeniusValidatorPool</argument>
         </arguments>
     </virtualType>
 
-    <virtualType name="NGeniusCaptureStrategyCommand"
-                 type="NetworkInternational\NGenius\Gateway\Command\CaptureStrategyCommand">
+    <virtualType name="NGeniusCaptureStrategyCommand" type="NetworkInternational\NGenius\Gateway\Command\CaptureStrategyCommand">
         <arguments>
             <argument name="commandPool" xsi:type="object">NGeniusCommandPool</argument>
         </arguments>

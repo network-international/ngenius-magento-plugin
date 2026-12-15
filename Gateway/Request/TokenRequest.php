@@ -17,31 +17,15 @@ use Ngenius\NgeniusCommon\NgeniusHTTPTransfer;
  */
 class TokenRequest
 {
-    /**
-     * @var TransferFactory
-     */
     protected TransferFactory $transferFactory;
-    /**
-     * @var ManagerInterface
-     */
     protected ManagerInterface $messageManager;
-    /**
-     * @var Config
-     */
     private Config $config;
-    /**
-     * @var Logger
-     */
-    private Logger $logger;
 
     /**
      * TokenRequest constructor.
      *
-     * @param Config $config
-     * @param Logger $logger
      * @param TransferFactory $transferFactory
      * ManagerInterface $messageManager
-     * @param ManagerInterface $messageManager
      */
     public function __construct(
         Config $config,
@@ -50,7 +34,6 @@ class TokenRequest
         ManagerInterface $messageManager
     ) {
         $this->config          = $config;
-        $this->logger          = $logger;
         $this->transferFactory = $transferFactory;
         $this->messageManager  = $messageManager;
     }
@@ -60,7 +43,6 @@ class TokenRequest
      *
      * @param int $storeId
      *
-     * @return string
      * @throws CouldNotSaveException
      */
     public function getAccessToken(?int $storeId = null): string

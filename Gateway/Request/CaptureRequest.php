@@ -24,27 +24,12 @@ class CaptureRequest implements BuilderInterface
 {
     use Formatter;
 
-    /**
-     * @var Config
-     */
     protected Config $config;
 
-    /**
-     * @var TokenRequest
-     */
     protected TokenRequest $tokenRequest;
-    /**
-     * @var ResourceConnection
-     */
     protected ResourceConnection $resourceConnection;
-    /**
-     * @var StoreManagerInterface
-     */
     protected StoreManagerInterface $storeManager;
 
-    /**
-     * @var CoreFactory
-     */
     protected CoreFactory $coreFactory;
 
     /**
@@ -73,9 +58,7 @@ class CaptureRequest implements BuilderInterface
     /**
      * Builds ENV request
      *
-     * @param array $buildSubject
      *
-     * @return array
      * @throws CouldNotSaveException|LocalizedException
      */
     public function build(array $buildSubject): array

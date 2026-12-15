@@ -11,6 +11,7 @@ use Magento\Payment\Helper\Formatter;
 use Magento\Store\Model\StoreManagerInterface;
 use NetworkInternational\NGenius\Gateway\Config\Config;
 use NetworkInternational\NGenius\Helper\Version;
+use NetworkInternational\NGenius\Model\Aft\AftTokenBuilder;
 use Ngenius\NgeniusCommon\Formatter\ValueFormatter;
 use Ngenius\NgeniusCommon\NgeniusUtilities;
 
@@ -18,60 +19,41 @@ class PaymentRequest implements BuilderInterface
 {
     use Formatter;
 
-    /**
-     * @var Config
-     */
     protected Config $config;
 
-    /**
-     * @var TokenRequest
-     */
     protected TokenRequest $tokenRequest;
 
-    /**
-     * @var StoreManagerInterface
-     */
     protected StoreManagerInterface $storeManager;
 
-    /**
-     * @var Session
-     */
     protected Session $checkoutSession;
 
-    /**
-     * @var UrlInterface
-     */
     protected UrlInterface $urlBuilder;
+
+    protected AftTokenBuilder $tokenBuilder;
 
     /**
      * PaymentRequest constructor.
-     *
-     * @param Config $config
-     * @param TokenRequest $tokenRequest
-     * @param StoreManagerInterface $storeManager
-     * @param Session $checkoutSession
-     * @param UrlInterface $urlBuilder
      */
     public function __construct(
         Config $config,
         TokenRequest $tokenRequest,
         StoreManagerInterface $storeManager,
         Session $checkoutSession,
-        UrlInterface $urlBuilder
+        UrlInterface $urlBuilder,
+        AftTokenBuilder $tokenBuilder
     ) {
-        $this->config          = $config;
-        $this->tokenRequest    = $tokenRequest;
-        $this->storeManager    = $storeManager;
+        $this->config        = $config;
+        $this->tokenRequest  = $tokenRequest;
+        $this->storeManager  = $storeManager;
         $this->checkoutSession = $checkoutSession;
-        $this->urlBuilder      = $urlBuilder;
+        $this->urlBuilder    = $urlBuilder;
+        $this->tokenBuilder  = $tokenBuilder;
     }
 
     /**
      * Builds ENV request
      *
-     * @param array $buildSubject
      *
-     * @return array
      * @throws CouldNotSaveException
      */
     public function build(array $buildSubject): array
@@ -88,7 +70,7 @@ class PaymentRequest implements BuilderInterface
 
             return [
                 'token'   => $this->tokenRequest->getAccessToken($storeId),
-                'request' => $this->getBuildArray($order, $storeId, $amount)
+                'request' => $this->getBuildArray($order, $storeId, $amount, null, $paymentDO->getPayment())
             ];
         } else {
             throw new CouldNotSaveException(__('Invalid configuration.'));
@@ -99,8 +81,6 @@ class PaymentRequest implements BuilderInterface
      * Set Table Data
      *
      * @param object $order
-     *
-     * @return void
      */
     protected function setTableData($order): void
     {
@@ -115,58 +95,68 @@ class PaymentRequest implements BuilderInterface
     /**
      * Gets array of data for API request
      *
-     * @param object $order
-     * @param int $storeId
-     * @param float $amount
-     * @param string $action
-     *
-     * @return array
+     * @param object                                    $order
+     * @param int                                       $storeId
+     * @param float                                     $amount
+     * @param string|null                               $action
+     * @param \Magento\Payment\Model\InfoInterface|null $payment
      */
-    public function getBuildArray($order, $storeId, $amount, $action): array
+    public function getBuildArray($order, $storeId, $amount, $action = null, $payment = null): array
     {
         $currencyCode = $order->getOrderCurrencyCode();
         $countryCode  = $order->getBillingAddress()->getCountryId();
         $utilities    = new NgeniusUtilities();
+        $cancelUrl    = $this->urlBuilder->getDirectUrl(
+            "networkinternational/ngeniusonline/cancel"
+        );
+
+        $data = [
+            'action'                 => $action,
+            'amount'                 => [
+                'currencyCode' => $currencyCode,
+                'value'        => $amount,
+            ],
+            'merchantAttributes'     => [
+                'redirectUrl'          => $this->urlBuilder->getDirectUrl(
+                    "networkinternational/ngeniusonline/payment"
+                ),
+                'skipConfirmationPage' => true,
+                'cancelUrl'            => $cancelUrl,
+                'cancelText'           => (string)__('Continue Shopping')
+            ],
+            'merchantOrderReference' => $order->getRealOrderId(),
+            'emailAddress'           => $order->getBillingAddress()->getEmail(),
+            'billingAddress'         => [
+                'firstName'   => $order->getBillingAddress()->getFirstName(),
+                'lastName'    => $order->getBillingAddress()->getLastName(),
+                'address1'    => $order->getBillingAddress()->getStreetLine(1),
+                'address2'    => $order->getBillingAddress()->getStreetLine(2),
+                'city'        => $order->getBillingAddress()->getCity(),
+                'stateCode'   => $order->getBillingAddress()->getRegion(),
+                'postalCode'  => $order->getBillingAddress()->getPostcode(),
+                'countryCode' => $countryCode,
+
+            ],
+            'phoneNumber'            => [
+                'countryCode' => $utilities->getCountryTelephonePrefix($countryCode),
+                'subscriber'  => $order->getBillingAddress()->getTelephone(),
+            ],
+            'merchantDefinedData'    => [
+                'pluginName'    => 'magento-2',
+                'pluginVersion' => Version::MODULE_VERSION
+            ]
+        ];
+
+        // Inject AFT token payload when AFT is enabled and a payment model is available
+        if ($payment !== null) {
+            $aftPayload = $this->tokenBuilder->buildAftPayload($payment, $storeId);
+            if (!empty($aftPayload)) {
+                $data['aftInternationalData'] = $aftPayload;
+            }
+        }
 
         return [
-            'data'   => [
-                'action'                 => $action,
-                'amount'                 => [
-                    'currencyCode' => $currencyCode,
-                    'value'        => $amount,
-                ],
-                'merchantAttributes'     => [
-                    'redirectUrl'          => $this->urlBuilder->getDirectUrl(
-                        "networkinternational/ngeniusonline/payment"
-                    ),
-                    'skipConfirmationPage' => true,
-                    'cancelUrl'            => $this->urlBuilder->getDirectUrl(
-                        "networkinternational/ngeniusonline/cancel"
-                    ),
-                    'cancelText'           => (string)__('Continue Shopping'),
-                ],
-                'merchantOrderReference' => $order->getRealOrderId(),
-                'emailAddress'           => $order->getBillingAddress()->getEmail(),
-                'billingAddress'         => [
-                    'firstName'   => $order->getBillingAddress()->getFirstName(),
-                    'lastName'    => $order->getBillingAddress()->getLastName(),
-                    'address1'    => $order->getBillingAddress()->getStreetLine(1),
-                    'address2'    => $order->getBillingAddress()->getStreetLine(2),
-                    'city'        => $order->getBillingAddress()->getCity(),
-                    'stateCode'   => $order->getBillingAddress()->getRegion(),
-                    'postalCode'  => $order->getBillingAddress()->getPostcode(),
-                    'countryCode' => $countryCode,
-
-                ],
-                'phoneNumber'            => [
-                    'countryCode' => $utilities->getCountryTelephonePrefix($countryCode),
-                    'subscriber'  => $order->getBillingAddress()->getTelephone(),
-                ],
-                'merchantDefinedData'    => [
-                    'pluginName'    => 'magento-2',
-                    'pluginVersion' => Version::MODULE_VERSION
-                ]
-            ],
+            'data'   => $data,
             'method' => \Laminas\Http\Request::METHOD_POST,
             'uri'    => $this->config->getOrderRequestURL($storeId, $action, $currencyCode),
         ];

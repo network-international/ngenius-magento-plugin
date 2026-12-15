@@ -12,14 +12,8 @@ class DataPatch implements DataPatchInterface
      * N-Genius State
      */
     public const STATE = 'ngenius_state';
-    /**
-     * @var ModuleDataSetupInterface
-     */
     private ModuleDataSetupInterface $moduleDataSetup;
 
-    /**
-     * @param ModuleDataSetupInterface $moduleDataSetup
-     */
     public function __construct(ModuleDataSetupInterface $moduleDataSetup)
     {
         $this->moduleDataSetup = $moduleDataSetup;
@@ -37,8 +31,6 @@ class DataPatch implements DataPatchInterface
 
     /**
      * Apply Data Patch for NGenius custom order statuses
-     *
-     * @return void
      */
     public function apply(): void
     {
@@ -93,8 +85,6 @@ class DataPatch implements DataPatchInterface
 
     /**
      * Installs all custom NGenius Statuses
-     *
-     * @return void
      */
     private function insertAllNGeniusStatuses(): void
     {

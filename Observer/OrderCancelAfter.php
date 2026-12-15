@@ -14,38 +14,19 @@ use NetworkInternational\NGenius\Gateway\Config\Config;
 
 class OrderCancelAfter implements ObserverInterface
 {
-    /**
-     * @var Config
-     */
     protected Config $config;
-    /**
-     * @var StoreManagerInterface
-     */
     protected StoreManagerInterface $storeManager;
-    /**
-     * @var \Magento\Sales\Model\Order\Payment\Transaction\Builder
-     */
-    private Builder $transactionBuilder;
-
-    /**
-     * @param Config $config
-     * @param \Magento\Sales\Model\Order\Payment\Transaction\Builder $transactionBuilder
-     * @param StoreManagerInterface $storeManager
-     */
 
     public function __construct(Config $config, Builder $transactionBuilder, StoreManagerInterface $storeManager)
     {
         $this->config             = $config;
-        $this->transactionBuilder = $transactionBuilder;
         $this->storeManager       = $storeManager;
     }
 
     /**
      * Handles cancelled and declined transactions
      *
-     * @param Observer $observer
      *
-     * @return void
      * @throws LocalizedException
      */
     public function execute(Observer $observer): void

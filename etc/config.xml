@@ -32,6 +32,8 @@
                 <invoice_email>1</invoice_email>
                 <allowspecific>0</allowspecific>
                 <debug_cron>0</debug_cron>
+                <aft_enabled>0</aft_enabled>
+                <fallback_purpose>FUNDING</fallback_purpose>
                 <active>1</active>
                 <can_use_for_multishipping>1</can_use_for_multishipping>
                 <title>N-Genius Online by Network</title>

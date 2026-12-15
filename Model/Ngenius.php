@@ -26,67 +26,20 @@ class Ngenius implements MethodInterface
     public const PAYMENT_ACTION_AUTH  = 'authorize';
     public const PAYMENT_ACTION_SALE  = 'sale';
     public const PAYMENT_ACTION_ORDER = 'order';
-    /**
-     * @var StoreManagerInterface
-     */
     private StoreManagerInterface $storeManager;
 
-    /**
-     * @var UrlInterface
-     */
     private UrlInterface $urlBuilder;
-
-    /**
-     * @var EncryptorInterface
-     */
-    private EncryptorInterface $encryptor;
-
-    /**
-     * @var OrderRepositoryInterface $orderRepository
-     */
-    private OrderRepositoryInterface $orderRepository;
-    /**
-     * @var ScopeConfigInterface
-     */
     private ScopeConfigInterface $scopeConfig;
-    /**
-     * @var InfoInterface
-     */
     private InfoInterface $infoInstance;
-    /**
-     * @var string
-     */
     private string $formBlockType = Form::class;
 
-    /**
-     * @var string
-     */
     private string $infoBlockType = Info::class;
 
-    /**
-     * @var ManagerInterface
-     */
     private ManagerInterface $eventManager;
-    /**
-     * @var Config
-     */
     private Config $config;
-    /**
-     * @var DirectoryHelper $directoryHelper Helper for directory-related operations.
-     */
-    private DirectoryHelper $directoryHelper;
 
     /**
      * Construct
-     *
-     * @param ManagerInterface $eventManager
-     * @param ScopeConfigInterface $scopeConfig
-     * @param CoreFactory $configFactory
-     * @param StoreManagerInterface $storeManager
-     * @param UrlInterface $urlBuilder
-     * @param EncryptorInterface $encryptor
-     * @param OrderRepositoryInterface $orderRepository
-     * @param DirectoryHelper $directoryHelper
      */
     public function __construct(
         ManagerInterface $eventManager,
@@ -94,17 +47,11 @@ class Ngenius implements MethodInterface
         CoreFactory $configFactory,
         StoreManagerInterface $storeManager,
         UrlInterface $urlBuilder,
-        EncryptorInterface $encryptor,
-        OrderRepositoryInterface $orderRepository,
-        DirectoryHelper $directoryHelper,
     ) {
         $this->eventManager    = $eventManager;
         $this->storeManager    = $storeManager;
         $this->urlBuilder      = $urlBuilder;
-        $this->encryptor       = $encryptor;
-        $this->orderRepository = $orderRepository;
         $this->scopeConfig     = $scopeConfig;
-        $this->directoryHelper = $directoryHelper;
 
         $parameters = ['params' => [Config::METHOD_CODE]];
 
@@ -145,8 +92,6 @@ class Ngenius implements MethodInterface
 
     /**
      * Get Order Place Redirect Url
-     *
-     * @return string
      */
     public function getOrderPlaceRedirectUrl(): string
     {
@@ -155,8 +100,6 @@ class Ngenius implements MethodInterface
 
     /**
      * Checkout redirect URL getter for onepage checkout (hardcode)
-     *
-     * @return string
      */
     public function getCheckoutRedirectUrl(): string
     {
@@ -473,7 +416,6 @@ class Ngenius implements MethodInterface
     /**
      * @inheritdoc
      *
-     * @param DataObject $data
      *
      * @return $this
      * @throws LocalizedException
@@ -506,7 +448,18 @@ class Ngenius implements MethodInterface
      */
     public function isAvailable(?CartInterface $quote = null): bool
     {
-        return $this->config->isMethodAvailable();
+        if (!$this->config->isMethodAvailable()) {
+            return false;
+        }
+
+        if ($quote instanceof \Magento\Quote\Api\Data\CartInterface) {
+            $currencyCode = $quote->getCurrency()->getQuoteCurrencyCode();
+            if ($currencyCode && !$this->canUseForCurrency($currencyCode)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

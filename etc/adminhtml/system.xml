@@ -9,7 +9,12 @@
                        showInWebsite="1" showInStore="0">
                     <label><![CDATA[&nbsp;]]></label>
                     <comment><![CDATA[
-        Don’t have credentials yet? Click <a href="https://www.network.ae/en/merchant-solutions/ecommerce-payments/plugins?utm_source=Magento&utm_medium=referral&utm_content=link&utm_term=partner-plugins&utm_campaign=magento-partner"
+        Don’t have credentials yet?<br />
+        For UAE, click <a href="https://apply.network.ae/?channels=NI_WEBSITE&utm_source=Magento&utm_medium=referral&utm_content=link&utm_term=partner-plugins&utm_campaign=magento-partner"
+           target="_blank" rel="noopener noreferrer" style="font-weight:600; font-size:13px; text-decoration:underline;">
+           here
+        </a> to get started with Network International and gain access to N-Genius&trade; payments for Magento.<br />
+        For KSA, click <a href="https://self-onboarding.ksa.network.global/"
            target="_blank" rel="noopener noreferrer" style="font-weight:600; font-size:13px; text-decoration:underline;">
            here
         </a> to get started with Network International and gain access to N-Genius&trade; payments for Magento.
@@ -160,6 +165,35 @@
                     <label>Debug Cron</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                     <config_path>payment/ngeniusonline/debug_cron</config_path>
+                </field>
+
+                <!-- AFT Cross-Border Settings -->
+                <field id="aft_enabled" translate="label comment" type="select" sortOrder="240" showInDefault="1"
+                       showInWebsite="1" showInStore="0">
+                    <label>Enable Global AFT Logic</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <config_path>payment/ngeniusonline/aft_enabled</config_path>
+                    <comment>Activates Account Funding Transaction handling and customer checkout inputs.</comment>
+                </field>
+                <field id="payfac_name" translate="label comment" type="text" sortOrder="250" showInDefault="1"
+                       showInWebsite="1" showInStore="0">
+                    <label>PayFac Name</label>
+                    <config_path>payment/ngeniusonline/payfac_name</config_path>
+                    <comment>Merchant PayFac identification string (Max 25 alphanumeric characters).</comment>
+                    <validate>validate-alphanum maximum-length-25</validate>
+                    <depends>
+                        <field id="aft_enabled">1</field>
+                    </depends>
+                </field>
+                <field id="fallback_purpose" translate="label comment" type="text" sortOrder="260" showInDefault="1"
+                       showInWebsite="1" showInStore="0">
+                    <label>Default Purpose of Payment</label>
+                    <config_path>payment/ngeniusonline/fallback_purpose</config_path>
+                    <comment>Fallback string populated in SK token (57 82) if customer leaves checkout field empty (Max 12 alphanumeric characters).</comment>
+                    <validate>validate-alphanum maximum-length-12</validate>
+                    <depends>
+                        <field id="aft_enabled">1</field>
+                    </depends>
                 </field>
             </group>
         </section>

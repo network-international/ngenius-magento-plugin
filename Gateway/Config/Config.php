@@ -50,24 +50,12 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     public const ORDER_EMAIL             = 'order_email';
     public const INITIAL_ORDER_STATUS    = 'ngenius_initial_order_status';
     public const REFUND_STATUS           = 'refund_statuses';
-    /**
-     * @var CoreFactory
-     */
-    private CoreFactory $coreFactory;
-
-    /**
-     * @var ResourceConnection
-     */
+    public const AFT_ENABLED             = 'aft_enabled';
+    public const AFT_PAYFAC_NAME         = 'payfac_name';
+    public const AFT_FALLBACK_PURPOSE    = 'fallback_purpose';
 
     private ResourceConnection $resourceConnection;
 
-    /**
-     * @param ScopeConfigInterface $scopeConfig
-     * @param CoreFactory $coreFactory
-     * @param ResourceConnection $resourceConnection
-     * @param string $pathPattern
-     * @param ?string $methodCode
-     */
     public function __construct(
         ScopeConfigInterface $scopeConfig,
         CoreFactory $coreFactory,
@@ -76,16 +64,13 @@ class Config extends \Magento\Payment\Gateway\Config\Config
         ?string $methodCode = null,
     ) {
         \Magento\Payment\Gateway\Config\Config::__construct($scopeConfig, $methodCode, $pathPattern);
-        $this->coreFactory        = $coreFactory;
         $this->resourceConnection = $resourceConnection;
     }
 
     /**
      * Check is active.
      *
-     * @param int|null $storeId
      *
-     * @return bool
      */
     public function isActive(?int $storeId = null): bool
     {
@@ -95,9 +80,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Get payment action.
      *
-     * @param ?int $storeId
      *
-     * @return string
      */
     public function getPaymentAction(?int $storeId = null): string
     {
@@ -107,14 +90,12 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Check is complete.
      *
-     * @param int|null $storeId
      *
-     * @return bool
      */
     public function isComplete(?int $storeId = null): bool
     {
         $complete = false;
-        if (!empty($this->getApiKey($storeId)) && !empty($this->getOutletReferenceId($storeId))) {
+        if (!in_array($this->getApiKey($storeId), ['', '0'], true) && !in_array($this->getOutletReferenceId($storeId), ['', '0'], true)) {
             $complete = true;
         }
 
@@ -124,9 +105,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets Api Key.
      *
-     * @param int|null $storeId
      *
-     * @return string
      */
     public function getApiKey(?int $storeId = null): string
     {
@@ -136,9 +115,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets Outlet Reference ID.
      *
-     * @param int|null $storeId
      *
-     * @return string
      */
     public function getOutletReferenceId(?int $storeId = null): string
     {
@@ -148,9 +125,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets token request URL.
      *
-     * @param int|null $storeId
      *
-     * @return string
      */
     public function getTokenRequestURL(?int $storeId = null): string
     {
@@ -160,9 +135,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets API URL.
      *
-     * @param int|null $storeId
      *
-     * @return string
      */
     public function getApiUrl(?int $storeId = null): string
     {
@@ -178,9 +151,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets value of configured environment. Possible values: live or uat.
      *
-     * @param int|null $storeId
      *
-     * @return string
      */
     public function getEnvironment(?int $storeId = null): string
     {
@@ -190,9 +161,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets initial order status setting.
      *
-     * @param int|null $storeId
      *
-     * @return string
      */
     public function getInitialOrderStatus(?int $storeId = null): string
     {
@@ -202,11 +171,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets order request URL.
      *
-     * @param int|null $storeId
-     * @param string $action
-     * @param string $currencyCode
      *
-     * @return string
      */
     public function getOrderRequestURL(?int $storeId, string $action, string $currencyCode): string
     {
@@ -232,9 +197,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets Outlet Reference 2 ID.
      *
-     * @param int|null $storeId
      *
-     * @return string
      */
     public function getOutletReference2Id(?int $storeId = null): string
     {
@@ -244,11 +207,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets PayByLink URL.
      *
-     * @param int|null $storeId
-     * @param string $action
-     * @param string $currencyCode
      *
-     * @return string
      */
     public function getPayByLinkUrl(?int $storeId, string $action, string $currencyCode): string
     {
@@ -274,10 +233,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets fetch URL.
      *
-     * @param string $orderRef
-     * @param int|null $storeId
      *
-     * @return string
      */
     public function getFetchRequestURL(string $orderRef, ?int $storeId = null): string
     {
@@ -293,10 +249,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets true outlet ID for order from Magento DB
      *
-     * @param string $orderRef
-     * @param int|null $storeId
      *
-     * @return string
      */
     private function getTrueOutletReferenceId(string $orderRef, ?int $storeId): string
     {
@@ -327,9 +280,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Checks debug on.
      *
-     * @param int|null $storeId
      *
-     * @return string
      */
     public function isDebugOn(?int $storeId = null): bool
     {
@@ -339,9 +290,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Checks debug cron on.
      *
-     * @param int|null $storeId
      *
-     * @return string
      */
     public function isDebugCron(?int $storeId = null): bool
     {
@@ -351,11 +300,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets capture URL.
      *
-     * @param string $orderRef
-     * @param string $paymentRef
-     * @param int|null $storeId
      *
-     * @return string
      */
     public function getOrderCaptureURL(string $orderRef, string $paymentRef, ?int $storeId = null): string
     {
@@ -372,12 +317,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets refund URL.
      *
-     * @param string $orderRef
-     * @param string $paymentRef
-     * @param string $transactionId
-     * @param int|null $storeId
      *
-     * @return string
      */
     public function getOrderRefundURL(
         string $orderRef,
@@ -399,11 +339,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets void URL.
      *
-     * @param string $orderRef
-     * @param string $paymentRef
-     * @param int|null $storeId
      *
-     * @return string
      */
     public function getOrderVoidURL(string $orderRef, string $paymentRef, ?int $storeId = null): string
     {
@@ -422,21 +358,17 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets selected http version value..
      *
-     * @param int|null $storeId
      *
-     * @return string
      */
     public function getHttpVersion(?int $storeId = null): string
     {
-        return $this->getValue(Config::HTTP_VERSION, $storeId);
+        return (string) ($this->getValue(Config::HTTP_VERSION, $storeId) ?? '1.1');
     }
 
     /**
      * Gets selected custom success order state
      *
-     * @param int|null $storeId
      *
-     * @return string|null
      */
     public function getCustomSuccessOrderState(?int $storeId = null): ?string
     {
@@ -446,9 +378,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets selected custom success order status
      *
-     * @param int|null $storeId
      *
-     * @return string|null
      */
     public function getCustomSuccessOrderStatus(?int $storeId = null): ?string
     {
@@ -458,9 +388,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets selected custom failed order state
      *
-     * @param int|null $storeId
      *
-     * @return string|null
      */
     public function getCustomFailedOrderState(?int $storeId = null): ?string
     {
@@ -470,9 +398,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets selected custom failed order status
      *
-     * @param int|null $storeId
      *
-     * @return string|null
      */
     public function getCustomFailedOrderStatus(?int $storeId = null): ?string
     {
@@ -482,9 +408,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets Invoice Sender
      *
-     * @param int|null $storeId
      *
-     * @return bool|null
      */
     public function getInvoiceSend(?int $storeId = null): ?bool
     {
@@ -494,9 +418,7 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets Order Sender Timing
      *
-     * @param int|null $storeId
      *
-     * @return bool|null
      */
     public function getEmailSend(?int $storeId = null): ?bool
     {
@@ -506,12 +428,35 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     /**
      * Gets N-Genius Refund Status
      *
-     * @param int|null $storeId
      *
-     * @return bool|null
      */
     public function getIsNgeniusRefundStatus(?int $storeId = null): ?bool
     {
         return $this->getValue(Config::REFUND_STATUS, $storeId);
+    }
+
+    /**
+     * Checks if AFT (Account Funding Transaction) is enabled.
+     */
+    public function isAftEnabled(?int $storeId = null): bool
+    {
+        return (bool)$this->getValue(Config::AFT_ENABLED, $storeId);
+    }
+
+    /**
+     * Gets the PayFac Name (max 25 chars).
+     */
+    public function getPayFacName(?int $storeId = null): string
+    {
+        return (string)$this->getValue(Config::AFT_PAYFAC_NAME, $storeId);
+    }
+
+    /**
+     * Gets the fallback Purpose of Payment string (max 12 chars).
+     */
+    public function getFallbackPurpose(?int $storeId = null): string
+    {
+        $value = (string)$this->getValue(Config::AFT_FALLBACK_PURPOSE, $storeId);
+        return $value !== '' ? $value : 'FUNDING';
     }
 }

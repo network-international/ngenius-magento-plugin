@@ -6,34 +6,23 @@ use Magento\Directory\Helper\Data;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Payment\Model\MethodInterface;
 use Magento\Store\Model\ScopeInterface;
+use NetworkInternational\NGenius\Model\Config\OutletCurrencies;
 use Psr\Log\LoggerInterface;
 
 class Config
 {
     public const METHOD_CODE = 'ngeniusonline';
-    /**
-     * @var LoggerInterface
-     */
     private LoggerInterface $logger;
-    /**
-     * @var ScopeConfigInterface
-     */
     private ScopeConfigInterface $scopeConfig;
-    /**
-     * @var Data
-     */
     private Data $directoryHelper;
     /**
-     * Currency codes supported by Ngenius methods
+     * Currency codes supported by Ngenius methods: every currency the gateway can process.
+     * Orders in currencies not routed to outlet 2 use the primary outlet.
+     *
      * @var string[]
      */
-    private array $supportedCurrencyCodes = ['AED'];
+    private array $supportedCurrencyCodes = OutletCurrencies::CURRENCIES;
 
-    /**
-     * @param LoggerInterface $logger
-     * @param ScopeConfigInterface $scopeConfig
-     * @param Data $directoryHelper
-     */
     public function __construct(LoggerInterface $logger, ScopeConfigInterface $scopeConfig, Data $directoryHelper)
     {
         $this->logger          = $logger;
@@ -41,16 +30,10 @@ class Config
         $this->directoryHelper = $directoryHelper;
     }
 
-    /**
-     * @var int
-     */
     private int $storeId;
 
     /**
      * Set the store ID.
-     *
-     * @param int $storeId
-     * @return self
      */
     public function setStoreId(int $storeId): self
     {
@@ -59,16 +42,10 @@ class Config
         return $this;
     }
 
-    /**
-     * @var string
-     */
     private string $methodCode;
 
     /**
      * Set the payment method.
-     *
-     * @param string|MethodInterface $method
-     * @return self
      */
     public function setMethod(string|MethodInterface $method): self
     {
@@ -83,8 +60,6 @@ class Config
 
     /**
      * Store ID Getter
-     *
-     * @return int
      */
     public function getStoreId(): int
     {
@@ -94,32 +69,56 @@ class Config
     /**
      * Check whether specified currency code is supported
      *
-     * @param string $code
      *
-     * @return bool
      */
-    public function isCurrencyCodeSupported(string $code): bool
+    public function isCurrencyCodeSupported(string $code, ?int $storeId = null): bool
     {
-        $supported = false;
-        $pre       = __METHOD__ . ' : ';
-
+        $pre = __METHOD__ . ' : ';
         $this->logger->debug($pre . "bof and code: {$code}");
 
-        if (in_array($code, $this->supportedCurrencyCodes)) {
-            $supported = true;
-        }
+        $supported = in_array($code, $this->getSupportedCurrencyCodes($storeId), true);
 
-        $this->logger->debug($pre . "eof and supported : {$supported}");
+        $this->logger->debug($pre . "eof and supported : " . ($supported ? 'yes' : 'no'));
 
         return $supported;
     }
 
     /**
+     * Currencies N-Genius is offered for: the built-in defaults plus every currency the merchant
+     * has routed to the optional second outlet.
+     *
+     * @return string[]
+     */
+    public function getSupportedCurrencyCodes(?int $storeId = null): array
+    {
+        $codes = $this->supportedCurrencyCodes;
+
+        $outlet2 = (string)$this->scopeConfig->getValue(
+            'payment/' . self::METHOD_CODE . '/outlet_ref_2',
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+        if ($outlet2 !== '' && $outlet2 !== '0') {
+            $outletCurrencies = (string)$this->scopeConfig->getValue(
+                'payment/' . self::METHOD_CODE . '/outlet_ref_2_currencies',
+                ScopeInterface::SCOPE_STORE,
+                $storeId
+            );
+            foreach (explode(',', $outletCurrencies) as $currency) {
+                $currency = strtoupper(trim($currency));
+                if ($currency !== '') {
+                    $codes[] = $currency;
+                }
+            }
+        }
+
+        return array_values(array_unique($codes));
+    }
+
+    /**
      * Check whether method available for checkout or not
      *
-     * @param string|null $methodCode
      *
-     * @return bool
      */
     public function isMethodAvailable(?string $methodCode = null): bool
     {
@@ -133,7 +132,6 @@ class Config
      *
      * @param string $method Method code
      *
-     * @return bool
      *
      * @SuppressWarnings(PHPMD.CyclomaticComplexity)
      */
@@ -154,10 +152,7 @@ class Config
      * Check whether method supported for specified country or not
      * Use $methodCode and merchant country by default
      *
-     * @param string|null $method
-     * @param string|null $countryCode
      *
-     * @return bool
      */
     public function isMethodSupportedForCountry(?string $method = null, ?string $countryCode = null): bool
     {
@@ -174,8 +169,6 @@ class Config
 
     /**
      * Payment method instance code getter
-     *
-     * @return string
      */
     public function getMethodCode(): string
     {
@@ -184,8 +177,6 @@ class Config
 
     /**
      * Return merchant country code, use default country if it not specified in General settings
-     *
-     * @return string|null
      */
     public function getMerchantCountry(): ?string
     {
@@ -197,7 +188,6 @@ class Config
      *
      * @param string|null $countryCode 2-letters iso code
      *
-     * @return array
      * @SuppressWarnings(PHPMD.ExcessiveMethodLength)
      */
     public function getCountryMethods(?string $countryCode = null): array
@@ -217,8 +207,6 @@ class Config
 
     /**
      * Get payment action configuration value
-     *
-     * @return string|null
      */
     public function getPaymentAction(): ?string
     {

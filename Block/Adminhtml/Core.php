@@ -13,22 +13,10 @@ use Magento\Framework\App\ResourceConnection;
  */
 class Core extends Template
 {
-    /**
-     * @var CoreFactory
-     */
     protected CoreFactory $coreFactory;
 
-    /**
-     * @var ResourceConnection
-     */
     protected ResourceConnection $resourceConnection;
 
-    /**
-     * @param Context $context
-     * @param CoreFactory $coreFactory
-     * @param ResourceConnection $resourceConnection
-     * @param array $data
-     */
     public function __construct(
         Context $context,
         CoreFactory $coreFactory,
