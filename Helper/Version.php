@@ -12,7 +12,7 @@ class Version
      *
      * @var string
      */
-    public const MODULE_VERSION = '1.5.0';
+    public const MODULE_VERSION = '1.5.1';
 
     /**
      * Retrieves the module version.

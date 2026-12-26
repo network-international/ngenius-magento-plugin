@@ -137,6 +137,32 @@ class PaymentTransaction implements ClientInterface
     }
 
     /**
+     * Whether an unreadable reply shows that the request never reached N-Genius.
+     *
+     * The library returns the transport error text instead of a response body. Only a failure to
+     * resolve the host (cURL error 6), a failure to connect (cURL error 7) and a timeout while
+     * still connecting (cURL error 28 with a connect-phase message) are treated as not sent. Any
+     * other unreadable reply, including an empty body and a timeout while waiting for the
+     * response, may follow a request that N-Genius has applied.
+     *
+     * @param string $responseEnc The reply, or the transport error text, returned by the library
+     *
+     * @return bool
+     */
+    protected function wasNotSent(string $responseEnc): bool
+    {
+        if (preg_match('/^cURL error (6|7):/', $responseEnc) === 1) {
+            return true;
+        }
+
+        return preg_match(
+            '/^cURL error 28: (Connection timed out|Connection timeout|connect\(\) timed out'
+            . '|Resolving timed out|Failed to connect)/i',
+            $responseEnc
+        ) === 1;
+    }
+
+    /**
      * Processing of API request body
      *
      *

@@ -2,7 +2,7 @@
   "name": "networkinternational/ngenius",
   "description": "N-Genius Online by Network Payment Gateway for Magento 2",
   "type": "magento2-module",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "minimum-stability": "stable",
   "license": "GPL-3.0",
   "authors": [
@@ -13,7 +13,7 @@
   ],
   "require": {
     "php": "^8.1 || ^8.5",
-    "ngenius/ngenius-common": "v1.3.0"
+    "ngenius/ngenius-common": "v1.4.2"
   },
   "autoload": {
     "files": [

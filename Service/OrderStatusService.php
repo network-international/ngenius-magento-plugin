@@ -37,6 +37,7 @@ class OrderStatusService
     private const         NGENIUS_EMBEDED    = '_embedded';
     private const         NGENIUS_STARTED    = 'STARTED';
     private const         NGENIUS_AWAIT3DS   = 'AWAIT3DS';
+    private const         NGENIUS_AWAIT_3DS  = 'AWAIT_3DS';
     private const         NGENIUS_PENDING    = 'PENDING';
     private const         NGENIUS_CANCELLED  = 'CANCELLED';
     private const         NGENIUS_FAILED     = 'FAILED';
@@ -46,6 +47,19 @@ class OrderStatusService
     private const         NGENIUS_PARTIALLY_CAPTURED = 'PARTIALLY_CAPTURED';
     private const         PARTIAL_CAPTURED_STATUS = 'ngenius_partially_captured';
     private const         PARTIAL_CAPTURE_BATCH_SIZE = 5;
+    /**
+     * Gateway states in which the shopper may still complete the payment
+     */
+    private const         NGENIUS_PENDING_STATES = [
+        self::NGENIUS_STARTED,
+        self::NGENIUS_AWAIT3DS,
+        self::NGENIUS_AWAIT_3DS,
+        self::NGENIUS_PENDING,
+    ];
+    /**
+     * How long an unfinished payment is left open before the cron closes the order
+     */
+    private const         PENDING_EXPIRY_HOURS = 24;
 
     /**
      * @var Config $config Configuration settings for the N-Genius gateway.
@@ -242,6 +256,14 @@ class OrderStatusService
 
             $orderItem = is_array($row) ? new DataObject($row) : $row;
 
+            // Kept so the row can be handed back to a later run while the payment is unfinished
+            $originalState  = (string)$orderItem->getData('state');
+            $originalStatus = (string)$orderItem->getData('status');
+            $isFirstRun     = !$orderItem->getData('last_reconciled_at');
+            $createdAt      = strtotime((string)$orderItem->getData('created_at'));
+            $isExpired      = $createdAt === false
+                || $createdAt < strtotime('-' . self::PENDING_EXPIRY_HOURS . ' hours');
+
             $orderItem->setData('state', 'cron');
             $orderItem->setData('status', 'cron');
             // Direct DB update for state/status
@@ -282,9 +304,16 @@ class OrderStatusService
                 continue;
             }
 
+            // Once the order itself is being updated the row is not handed back: processing
+            // an order a second time could repeat emails, transactions and comments
+            $isProcessing = false;
+
             try {
-                $order->addCommentToStatusHistory(__('This order is being processed by the cron.'));
-                $this->orderRepository->save($order);
+                // A row that is handed back is visited again on later runs: comment only once
+                if ($isFirstRun) {
+                    $order->addCommentToStatusHistory(__('This order is being processed by the cron.'));
+                    $this->orderRepository->save($order);
+                }
 
                 $storeId  = (int)$order->getStoreId();
                 $result   = $this->ngeniusApiService->getResponseAPI($orderRef, $storeId);
@@ -296,34 +325,85 @@ class OrderStatusService
                     $paymentState = $apiProcessor->getPaymentResult()['state'] ?? '';
                     $this->logger->info('N-GENIUS: state is ' . $paymentState);
 
-                    if (in_array(
-                        $paymentState,
-                        [
-                            self::NGENIUS_STARTED,
-                            self::NGENIUS_AWAIT3DS,
-                            self::NGENIUS_PENDING,
-                            self::NGENIUS_CANCELLED
-                        ],
-                        true
-                    )) {
+                    $isPending = in_array($paymentState, self::NGENIUS_PENDING_STATES, true);
+
+                    if ($isPending && !$isExpired) {
+                        // The shopper may still complete the payment: check again on a later run
+                        $this->releaseForLaterRun($orderItem, $originalState, $originalStatus);
+                        if ($isFirstRun) {
+                            $order->addCommentToStatusHistory(
+                                __(
+                                    'N-Genius reports payment state %1. The order is kept open and will be '
+                                    . 'checked again.',
+                                    $paymentState
+                                )
+                            );
+                            $this->orderRepository->save($order);
+                        }
+                        $counter++;
+                        continue;
+                    }
+
+                    if ($isPending || $paymentState === self::NGENIUS_CANCELLED) {
                         $this->setNgeniusState(self::NGENIUS_FAILED);
                     } else {
                         $this->setNgeniusState($paymentState);
                     }
 
+                    $isProcessing = true;
                     $this->processOrder($apiProcessor, $orderItem, $action);
                 } else {
-                    $this->logger->info("N-GENIUS: Payment result not found");
-                    $order->addCommentToStatusHistory(__('N-GENIUS Payment result not found.'));
-                    $this->orderRepository->save($order);
-                    $this->logger->info("N-GENIUS: Result " . json_encode($result));
+                    $this->logger->info(
+                        sprintf('N-GENIUS: no payment found for order %s (reference %s)', $incrementId, $orderRef)
+                    );
+                    if ($isFirstRun) {
+                        $order->addCommentToStatusHistory(__('N-GENIUS Payment result not found.'));
+                        $this->orderRepository->save($order);
+                    }
+                    if (!$isExpired) {
+                        $this->releaseForLaterRun($orderItem, $originalState, $originalStatus);
+                    }
                 }
                 $counter++;
             } catch (\Exception $e) {
                 $this->logger->info('N-GENIUS: exception ' . $e->getMessage());
-                $order->addCommentToStatusHistory(__('N-GENIUS: Exception ' . $e->getMessage()));
-                $this->orderRepository->save($order);
+                if ($isFirstRun || $isProcessing) {
+                    $order->addCommentToStatusHistory(__('N-GENIUS: Exception ' . $e->getMessage()));
+                    $this->orderRepository->save($order);
+                }
+                if (!$isExpired && !$isProcessing) {
+                    $this->releaseForLaterRun($orderItem, $originalState, $originalStatus);
+                }
             }
+        }
+    }
+
+    /**
+     * Hands a row back to the cron by restoring the state and status it was selected with, and
+     * stamps it so the rows that have waited longest are checked first on the next run.
+     */
+    private function releaseForLaterRun(DataObject $orderItem, string $state, string $status): void
+    {
+        $nid = $orderItem->getData('nid');
+        if (!$nid) {
+            return;
+        }
+
+        try {
+            $connection = $this->resourceConnection->getConnection();
+            $connection->update(
+                $connection->getTableName('ngenius_networkinternational_sales_order'),
+                [
+                    'state'              => $state,
+                    'status'             => $status,
+                    'last_reconciled_at' => date('Y-m-d H:i:s'),
+                ],
+                $connection->quoteInto('nid = ?', $nid)
+            );
+            $orderItem->setData('state', $state);
+            $orderItem->setData('status', $status);
+        } catch (\Exception $e) {
+            $this->logger->info('N-GENIUS: could not hand the order back to the cron: ' . $e->getMessage());
         }
     }
 
@@ -536,7 +616,10 @@ class OrderStatusService
         array $dataTable
     ): array {
         $paymentResult = $apiProcessor->getPaymentResult();
-        if ($apiProcessor->isPaymentConfirmed()) {
+        // A partially captured payment has its own branch below. The shared library counts it as
+        // a confirmed payment from 1.4.0, so it is excluded here to keep that branch in use.
+        $isPartiallyCaptured = $this->ngeniusState === self::NGENIUS_PARTIALLY_CAPTURED;
+        if (!$isPartiallyCaptured && $apiProcessor->isPaymentConfirmed()) {
             $order->setState(Order::STATE_PROCESSING);
             $order->setStatus(Order::STATE_PROCESSING);
             $this->orderRepository->save($order);
@@ -548,9 +631,9 @@ class OrderStatusService
                 $dataTable['captured_amt'] = $this->orderSale($order, $paymentResult, $paymentId);
             }
             $dataTable['status'] = $order->getStatus();
-        } elseif ($this->ngeniusState === self::NGENIUS_STARTED || $this->ngeniusState === self::NGENIUS_AWAIT3DS) {
+        } elseif (in_array($this->ngeniusState, self::NGENIUS_PENDING_STATES, true)) {
             $dataTable['status'] = Order::STATE_PENDING_PAYMENT;
-        } elseif ($this->ngeniusState === self::NGENIUS_PARTIALLY_CAPTURED) {
+        } elseif ($isPartiallyCaptured) {
             $capturedAmount = $this->orderSale($order, $paymentResult, $paymentId);
             if ($capturedAmount !== null) {
                 $dataTable['captured_amt'] = $capturedAmount;

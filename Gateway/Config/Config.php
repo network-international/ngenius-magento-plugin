@@ -3,6 +3,8 @@
 namespace NetworkInternational\NGenius\Gateway\Config;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\ObjectManager;
+use Magento\Framework\Encryption\EncryptorInterface;
 use NetworkInternational\NGenius\Model\CoreFactory;
 use Magento\Framework\App\ResourceConnection;
 
@@ -54,7 +56,15 @@ class Config extends \Magento\Payment\Gateway\Config\Config
     public const AFT_PAYFAC_NAME         = 'payfac_name';
     public const AFT_FALLBACK_PURPOSE    = 'fallback_purpose';
 
+    /**
+     * Values written by Magento's encryptor start with "<key version>:<cipher version>:".
+     * An N-Genius API key is base64 and never contains a colon.
+     */
+    private const ENCRYPTED_VALUE_PATTERN = '/^\d+:\d+:/';
+
     private ResourceConnection $resourceConnection;
+
+    private EncryptorInterface $encryptor;
 
     public function __construct(
         ScopeConfigInterface $scopeConfig,
@@ -62,9 +72,11 @@ class Config extends \Magento\Payment\Gateway\Config\Config
         ResourceConnection $resourceConnection,
         string $pathPattern = \Magento\Payment\Gateway\Config\Config::DEFAULT_PATH_PATTERN,
         ?string $methodCode = null,
+        ?EncryptorInterface $encryptor = null,
     ) {
         \Magento\Payment\Gateway\Config\Config::__construct($scopeConfig, $methodCode, $pathPattern);
         $this->resourceConnection = $resourceConnection;
+        $this->encryptor          = $encryptor ?? ObjectManager::getInstance()->get(EncryptorInterface::class);
     }
 
     /**
@@ -109,7 +121,15 @@ class Config extends \Magento\Payment\Gateway\Config\Config
      */
     public function getApiKey(?int $storeId = null): string
     {
-        return $this->getValue(Config::API_KEY, $storeId);
+        $value = (string)$this->getValue(Config::API_KEY, $storeId);
+
+        // The key is stored encrypted. A key saved by an earlier release, or set in plain text in
+        // env.php or an environment variable, is returned as it is.
+        if (preg_match(self::ENCRYPTED_VALUE_PATTERN, $value) === 1) {
+            return (string)$this->encryptor->decrypt($value);
+        }
+
+        return $value;
     }
 
     /**

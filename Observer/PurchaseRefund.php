@@ -2,119 +2,26 @@
 
 namespace NetworkInternational\NGenius\Observer;
 
-use Exception;
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
-use Magento\Sales\Model\Order;
-use Magento\Sales\Model\Order\Creditmemo;
-use Magento\Sales\Model\Order\Invoice;
 use Magento\Store\Model\StoreManagerInterface;
-use NetworkInternational\NGenius\Controller\NGeniusOnline\Payment;
 use NetworkInternational\NGenius\Gateway\Config\Config;
 use NetworkInternational\NGenius\Model\CoreFactory;
-use Psr\Log\LoggerInterface;
-use Magento\Sales\Api\CreditmemoRepositoryInterface;
-use Magento\Sales\Api\InvoiceRepositoryInterface;
 
 class PurchaseRefund implements ObserverInterface
 {
-    /**
-     * Common fields in invoice and credit memo
-     *
-     * @var array|string[]
-     */
-    private array $fields = [
-        'base_currency_code',
-        'base_discount_amount',
-        'base_discount_tax_compensation_amount',
-        'base_grand_total',
-        'base_shipping_amount',
-        'base_shipping_discount_tax_compensation_amnt',
-        'base_shipping_incl_tax',
-        'base_shipping_tax_amount',
-        'base_subtotal',
-        'base_subtotal_incl_tax',
-        'base_tax_amount',
-        'base_to_global_rate',
-        'base_to_order_rate',
-        'discount_amount',
-        'discount_description',
-        'discount_tax_compensation_amount',
-        'email_sent',
-        'global_currency_code',
-        'grand_total',
-        'increment_id',
-        'invoice_id',
-        'order_currency_code',
-        'order_id',
-        'send_email',
-        'shipping_address_id',
-        'shipping_amount',
-        'shipping_discount_tax_compensation_amount',
-        'shipping_incl_tax',
-        'shipping_tax_amount',
-        'state',
-        'store_currency_code',
-        'store_id',
-        'store_to_base_rate',
-        'store_to_order_rate',
-        'subtotal',
-        'subtotal_incl_tax',
-        'tax_amount',
-    ];
-
-    /**
-     * Common fields in invoice and credit memo items
-     *
-     * @var array|string[]
-     */
-    private array $itemFields = [
-        'base_price',
-        'tax_amount',
-        'base_row_total',
-        'discount_amount',
-        'row_total',
-        'base_discount_amount',
-        'price_incl_tax',
-        'base_tax_amount',
-        'base_price_incl_tax',
-        'qty',
-        'base_cost',
-        'price',
-        'base_row_total_incl_tax',
-        'row_total_incl_tax',
-        'discount_tax_compensation_amount',
-        'base_discount_tax_compensation_amount',
-        'weee_tax_applied_amount',
-        'weee_tax_applied_row_amount',
-        'weee_tax_disposition',
-        'weee_tax_row_disposition',
-        'base_weee_tax_applied_amount',
-        'base_weee_tax_applied_row_amnt',
-        'base_weee_tax_disposition',
-        'base_weee_tax_row_disposition',
-    ];
-    private CreditmemoRepositoryInterface $creditmemoRepository;
-    private InvoiceRepositoryInterface $invoiceRepository;
-    private LoggerInterface $logger;
     private CoreFactory $coreFactory;
     private Config $config;
     private StoreManagerInterface $storeManager;
 
     public function __construct(
-        LoggerInterface $logger,
         CoreFactory $coreFactory,
         Config $config,
-        StoreManagerInterface $storeManager,
-        CreditmemoRepositoryInterface $creditmemoRepository,
-        InvoiceRepositoryInterface $invoiceRepository,
+        StoreManagerInterface $storeManager
     ) {
-        $this->logger               = $logger;
-        $this->coreFactory          = $coreFactory;
-        $this->config               = $config;
-        $this->storeManager         = $storeManager;
-        $this->creditmemoRepository = $creditmemoRepository;
-        $this->invoiceRepository    = $invoiceRepository;
+        $this->coreFactory  = $coreFactory;
+        $this->config       = $config;
+        $this->storeManager = $storeManager;
     }
 
     /**
@@ -130,174 +37,28 @@ class PurchaseRefund implements ObserverInterface
             return;
         }
 
-        $payment = $data['payment'];
+        // An offline credit memo does not go to the gateway, so there is nothing to mirror. The
+        // credit memo itself is always left exactly as the merchant created it.
+        if (!$creditMemo->getDoTransaction()) {
+            return;
+        }
 
-        $parentTransactionId = $payment->getParentTransactionId() !== null ? $payment->getParentTransactionId() : '';
-
-        $ptid       = str_replace("-capture", "", $parentTransactionId);
         $collection = $this->coreFactory->create()
             ->getCollection()
-            ->addFieldToFilter('payment_id', $ptid);
+            ->addFieldToFilter('order_id', $order->getIncrementId());
 
-        $orderItem  = $collection->getFirstItem();
-        $itemStatus = $orderItem->getData('status') ?? "";
-        $itemState  = $orderItem->getData('state') ?? "";
+        $orderItem = $collection->getFirstItem();
+        $storeId   = $this->storeManager->getStore()->getId();
 
-        $storeId = $this->storeManager->getStore()->getId();
+        if ($orderItem->getId() && $this->config->getIsNgeniusRefundStatus($storeId)) {
+            $itemStatus = (string)$orderItem->getData('status');
+            $itemState  = (string)$orderItem->getData('state');
 
-        if ($itemState === 'REVERSED') {
-            $this->logger->info('Credit Memo: ' . json_encode($creditMemo));
-            $invoice = $creditMemo->getInvoice();
-            $this->logger->info('Invoice: ' . json_encode($invoice));
-            $creditMemo->setGrandTotal($invoice->getGrandTotal());
-            $this->setCreditMemoValues($creditMemo, $invoice);
-            $this->setInvoiceRefundedValues($creditMemo, $invoice);
-            $this->setCreditMemoRefundedQuantities($creditMemo, $invoice);
-            $this->setOrderRefundedQuantities($order, $creditMemo);
-            $order->setStatus(Payment::NGENIUS_VOIDED);
-        } elseif ($this->config->getIsNgeniusRefundStatus($storeId)) {
-            $order->setState($itemState);
-            $order->setStatus($itemStatus);
+            if ($itemState !== '' && $itemStatus !== '') {
+                $order->setState($itemState);
+                $order->setStatus($itemStatus);
+            }
         }
         $order->save();
-    }
-
-    /**
-     * Updates credit memo for order
-     *
-     *
-     * @throws Exception
-     */
-    private function setCreditMemoValues(Creditmemo &$creditMemo, Invoice $invoice): void
-    {
-        foreach ($this->fields as $field) {
-            $creditMemo->setData($field, $invoice->getData($field));
-        }
-
-        $this->creditmemoRepository = $creditmemoRepository;
-    }
-
-    /**
-     * Updates refund data for invoice
-     *
-     *
-     * @throws Exception
-     */
-    private function setInvoiceRefundedValues(Creditmemo $creditMemo, Invoice &$invoice): void
-    {
-        $invoice->setBaseTotalRefunded($creditMemo->getBaseGrandTotal());
-
-        $this->invoiceRepository->save($invoice);
-    }
-
-    /**
-     * Updates credit memo refund item data
-     *
-     *
-     * @throws Exception
-     */
-    private function setCreditMemoRefundedQuantities(Creditmemo &$creditMemo, Invoice $invoice): void
-    {
-        $creditMemoItems = $creditMemo->getItems();
-        $invoiceItems    = $invoice->getItems();
-
-        $creditMemoItemCount = count($creditMemoItems);
-
-        for ($k = 0; $k < $creditMemoItemCount; $k++) {
-            $creditMemoItem = $creditMemoItems[$k];
-            $creditMemoItem->setCreditMemo($creditMemo);
-            $invoiceItem = $invoiceItems->fetchItem();
-            if ($creditMemoItem->getQty() == 0) {
-                $creditMemoItem->register();
-            }
-            foreach ($this->itemFields as $field) {
-                $creditMemoItem->setData($field, (float)$invoiceItem->getData($field));
-            }
-            $this->creditmemoRepository->save($creditMemo);
-            $creditMemoItems[$k] = $creditMemoItem;
-        }
-
-        $creditMemo->setData('items', $creditMemoItems);
-        $this->creditmemoRepository->save($creditMemo);
-
-        $this->setOrderItemValues($creditMemoItems);
-    }
-
-    /**
-     * Updates the order items(s)
-     *
-     *
-     */
-    private function setOrderItemValues(array $creditMemoItems): void
-    {
-        foreach ($creditMemoItems as $creditMemoItem) {
-            $orderItem = $creditMemoItem->getOrderItem();
-            $orderItem->setQtyRefunded($orderItem->getQtyInvoiced());
-            $orderItem->setAmountRefunded($orderItem->getRowInvoiced());
-            $orderItem->setBaseAmountRefunded($orderItem->getBaseRowInvoiced());
-            $orderItem->setDiscountTaxCompensationRefunded($orderItem->getDiscountTaxCompensationInvoiced());
-            $orderItem->setBaseDiscountTaxCompensationRefunded($orderItem->getBaseDiscountTaxCompensationInvoiced());
-            $orderItem->setTaxRefunded($orderItem->getTaxInvoiced());
-            $orderItem->setBaseTaxRefunded($orderItem->getBaseTaxInvoiced());
-            $orderItem->setDiscountRefunded($orderItem->getDiscountInvoiced());
-            $orderItem->setBaseDiscountRefunded($orderItem->getBaseDiscountInvoiced());
-            $orderItem->save();
-        }
-    }
-
-    /**
-     * Sets order refund quantities
-     *
-     *
-     */
-    private function setOrderRefundedQuantities(Order &$order, Creditmemo $creditMemo): void
-    {
-        $baseOrderRefund = round($creditMemo->getBaseGrandTotal(), 4);
-        $orderRefund     = round($creditMemo->getGrandTotal(), 4);
-
-        $order->setBaseTotalRefunded($baseOrderRefund);
-        $order->setTotalRefunded($orderRefund);
-
-        $order->setBaseSubtotalRefunded($order->getBaseSubtotalRefunded() + $creditMemo->getBaseSubtotal());
-        $order->setSubtotalRefunded($order->getSubtotalRefunded() + $creditMemo->getSubtotal());
-
-        $order->setBaseTaxRefunded($order->getBaseTaxRefunded() + $creditMemo->getBaseTaxAmount());
-        $order->setTaxRefunded($order->getTaxRefunded() + $creditMemo->getTaxAmount());
-        $order->setBaseDiscountTaxCompensationRefunded(
-            $order->getBaseDiscountTaxCompensationRefunded() + $creditMemo->getBaseDiscountTaxCompensationAmount()
-        );
-        $order->setDiscountTaxCompensationRefunded(
-            $order->getDiscountTaxCompensationRefunded() + $creditMemo->getDiscountTaxCompensationAmount()
-        );
-
-        $order->setBaseShippingRefunded($order->getBaseShippingRefunded() + $creditMemo->getBaseShippingAmount());
-        $order->setShippingRefunded($order->getShippingRefunded() + $creditMemo->getShippingAmount());
-
-        $order->setBaseShippingTaxRefunded(
-            $order->getBaseShippingTaxRefunded() + $creditMemo->getBaseShippingTaxAmount()
-        );
-        $order->setShippingTaxRefunded($order->getShippingTaxRefunded() + $creditMemo->getShippingTaxAmount());
-
-        $order->setAdjustmentPositive($order->getAdjustmentPositive() + $creditMemo->getAdjustmentPositive());
-        $order->setBaseAdjustmentPositive(
-            $order->getBaseAdjustmentPositive() + $creditMemo->getBaseAdjustmentPositive()
-        );
-
-        $order->setAdjustmentNegative($order->getAdjustmentNegative() + $creditMemo->getAdjustmentNegative());
-        $order->setBaseAdjustmentNegative(
-            $order->getBaseAdjustmentNegative() + $creditMemo->getBaseAdjustmentNegative()
-        );
-
-        $order->setDiscountRefunded($order->getDiscountRefunded() + $creditMemo->getDiscountAmount());
-        $order->setBaseDiscountRefunded($order->getBaseDiscountRefunded() + $creditMemo->getBaseDiscountAmount());
-
-        $order->setTotalOnlineRefunded($order->getTotalOnlineRefunded() + $creditMemo->getGrandTotal());
-        $order->setBaseTotalOnlineRefunded(
-            $order->getBaseTotalOnlineRefunded() + $creditMemo->getBaseGrandTotal()
-        );
-
-        $order->setBaseTotalInvoicedCost(
-            $order->getBaseTotalInvoicedCost() - $creditMemo->getBaseCost()
-        );
     }
 }

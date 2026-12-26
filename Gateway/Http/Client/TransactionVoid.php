@@ -4,6 +4,7 @@ namespace NetworkInternational\NGenius\Gateway\Http\Client;
 
 use Exception;
 use Magento\Checkout\Model\Session;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Message\ManagerInterface;
 use Magento\Payment\Model\Method\Logger;
 use Magento\Sales\Api\Data\TransactionInterface;
@@ -75,8 +76,31 @@ class TransactionVoid extends PaymentTransaction
     {
         $response = json_decode($responseEnc, true);
 
+        // Nothing is recorded unless the gateway accepts the reversal. Throwing here stops
+        // Magento from treating the authorisation as voided.
+        if (!is_array($response)) {
+            // The void was sent and no readable reply came back: it may have been applied
+            if (!$this->wasNotSent($responseEnc)) {
+                throw new LocalizedException(
+                    __(
+                        'N-Genius did not confirm the void, so the order has not been changed. The void may '
+                        . 'still have been applied: check the transaction in the N-Genius portal before retrying.'
+                    )
+                );
+            }
+
+            throw new LocalizedException(
+                __('The authorisation has not been voided: empty or invalid response from N-Genius.')
+            );
+        }
+
         if (isset($response['errors']) && is_array($response['errors'])) {
-            return [];
+            throw new LocalizedException(
+                __(
+                    'The authorisation has not been voided: %1',
+                    $response['errors'][0]['message'] ?? 'Unknown error'
+                )
+            );
         } else {
             $collection = $this->collectionFactory->create()
                 ->addFieldToFilter('reference', $response['orderReference']);

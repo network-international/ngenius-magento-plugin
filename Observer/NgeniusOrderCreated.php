@@ -78,9 +78,17 @@ class NgeniusOrderCreated implements ObserverInterface
         }
 
         if (!$this->ngeniusApiService->isValidResponse($response)) {
-            $errorMessage = 'Invalid response from Ngenius: ' . json_encode($response);
-            $this->logger->error($errorMessage);
-            throw new CouldNotSaveException(__($errorMessage));
+            $this->logger->error(
+                sprintf(
+                    'N-GENIUS: invalid pay by link response for order %s (code: %s, message: %s)',
+                    $order->getIncrementId(),
+                    is_scalar($response['code'] ?? null) ? $response['code'] : 'n/a',
+                    is_scalar($response['message'] ?? null) ? $response['message'] : 'n/a'
+                )
+            );
+            throw new CouldNotSaveException(
+                __('N-Genius returned an invalid response while creating the payment link. See the log for details.')
+            );
         }
 
         $this->saveNgeniusOrder($order, $response);

@@ -56,6 +56,7 @@ class Payment implements HttpGetActionInterface
     public const NGENIUS_STARTED    = 'STARTED';
     public const NGENIUS_PENDING    = 'PENDING';
     public const NGENIUS_AWAIT3DS   = 'AWAIT3DS';
+    public const NGENIUS_AWAIT_3DS  = 'AWAIT_3DS';
     public const NGENIUS_CANCELLED  = 'CANCELLED';
     public const NGENIUS_AUTHORISED = 'AUTHORISED';
     public const NGENIUS_PURCHASED  = 'PURCHASED';
@@ -205,12 +206,40 @@ class Payment implements HttpGetActionInterface
         if ($orderItems !== []) {
             $orderItem = reset($orderItems);
 
-            if (!empty($orderItem['payment_id'])) {
+            $order = $this->orderFactory->create()->loadByIncrementId((string)($orderItem['order_id'] ?? ''));
+
+            // The order was closed (by the cron or by the shopper) before this return: it must
+            // not be shown as successful and must not be reopened
+            if ($order->getId() && $this->isClosedWithoutPayment($order)) {
+                $this->handleReturnForClosedOrder($order, (string)$orderRef, (int)$storeId);
+
+                return $resultRedirectFactory->setPath('checkout/cart');
+            }
+
+            // A payment that was still in progress on an earlier return is checked again
+            $wasPending = in_array(
+                (string)($orderItem['state'] ?? ''),
+                [self::NGENIUS_STARTED, self::NGENIUS_AWAIT3DS, self::NGENIUS_AWAIT_3DS, self::NGENIUS_PENDING],
+                true
+            );
+
+            if (!empty($orderItem['payment_id']) && !$wasPending) {
                 return $resultRedirectFactory->setPath('checkout/onepage/success');
             }
 
             if ($orderRef) {
-                $result = $this->ngeniusApiService->getResponseAPI($orderRef, $storeId);
+                // No access token (gateway unreachable, timeout or rejected key) is a failed fetch:
+                // the order is left as it is for the cron
+                $fetchFailed = false;
+                try {
+                    $result = $this->ngeniusApiService->getResponseAPI($orderRef, $storeId);
+                } catch (LocalizedException $e) {
+                    $this->logger->info(
+                        'N-GENIUS: could not fetch the payment for reference ' . $orderRef . ': ' . $e->getMessage()
+                    );
+                    $result      = false;
+                    $fetchFailed = true;
+                }
 
                 $embedded = self::NGENIUS_EMBEDED;
                 if ($result && isset($result[$embedded]['payment']) && is_array($result[$embedded]['payment'])) {
@@ -225,7 +254,10 @@ class Payment implements HttpGetActionInterface
                     $this->orderStatusService->setNgeniusState($ngeniusState);
                     $this->orderStatusService->processOrder($apiProcessor, $orderItemObject, $action);
                 }
-                if ($this->ngeniusApiService->getIsError() || $this->orderStatusService->getIsError()) {
+                if ($fetchFailed
+                    || $this->ngeniusApiService->getIsError()
+                    || $this->orderStatusService->getIsError()
+                ) {
                     $this->messageManager->addErrorMessage(
                         __(
                             'Failed! There is an issue with your payment transaction. '
@@ -242,6 +274,84 @@ class Payment implements HttpGetActionInterface
             }
         }
         return $resultRedirectFactory->setPath('checkout');
+    }
+
+    /**
+     * Whether the order was cancelled or closed without any payment being recorded on it.
+     */
+    private function isClosedWithoutPayment(Order $order): bool
+    {
+        if ($order->isCanceled()) {
+            return true;
+        }
+
+        $storeId = (int)$order->getStoreId();
+
+        // A new order waiting for its payment is never treated as closed, whatever state the
+        // store has chosen for failed orders
+        if ($order->getState() === (string)$this->config->getValue(Config::INITIAL_ORDER_STATUS, $storeId)) {
+            return false;
+        }
+
+        $closedStates = array_filter([Order::STATE_CLOSED, $this->config->getCustomFailedOrderState($storeId)]);
+
+        return (float)$order->getTotalPaid() <= 0
+            && (float)$order->getTotalRefunded() <= 0
+            && in_array($order->getState(), $closedStates, true);
+    }
+
+    /**
+     * A shopper has come back from the payment page for an order that is already closed. A
+     * closed order cannot be reopened, so a payment that went through is flagged for the merchant.
+     */
+    private function handleReturnForClosedOrder(Order $order, string $orderRef, int $storeId): void
+    {
+        $paymentState = '';
+
+        try {
+            $result = $orderRef !== '' ? $this->ngeniusApiService->getResponseAPI($orderRef, $storeId) : false;
+            if (is_array($result)) {
+                $paymentState = (string)($result[self::NGENIUS_EMBEDED]['payment'][0]['state'] ?? '');
+            }
+        } catch (\Throwable $e) {
+            $this->logger->info(
+                'N-GENIUS: could not check the payment state for closed order '
+                . $order->getIncrementId() . ': ' . $e->getMessage()
+            );
+        }
+
+        if (in_array($paymentState, ApiProcessor::NGENIUS_STATES_SUCCESS, true)) {
+            $this->logger->warning(
+                sprintf(
+                    'N-GENIUS: payment state %s received for order %s (reference %s) after the order was closed',
+                    $paymentState,
+                    $order->getIncrementId(),
+                    $orderRef
+                )
+            );
+            $order->addCommentToStatusHistory(
+                __(
+                    'N-Genius reports payment state %1 after this order was closed. Manual action is needed: '
+                    . 'refund or reverse the payment in the N-Genius portal, or create a new order for it.',
+                    $paymentState
+                )
+            );
+            $this->orderRepository->save($order);
+
+            $this->messageManager->addErrorMessage(
+                __(
+                    'Your payment was received, but order %1 had already been closed. '
+                    . 'Please contact us and quote this order number.',
+                    $order->getIncrementId()
+                )
+            );
+
+            return;
+        }
+
+        $this->messageManager->addErrorMessage(
+            __('This order has been closed and was not paid. Please place your order again.')
+        );
     }
 
     /**
@@ -288,14 +398,19 @@ class Payment implements HttpGetActionInterface
         $startedOrdersSelect = $connection->select()
             ->from($tableName)
             ->where(
-                'state IN (?, ?)',
+                'state IN (?)',
                 [
                     self::NGENIUS_STARTED,
                     self::NGENIUS_AWAIT3DS,
+                    self::NGENIUS_AWAIT_3DS,
+                    self::NGENIUS_PENDING,
                 ]
             )
             ->where('created_at <= ?', date('Y-m-d H:i:s', strtotime('-1 hour')))
-            ->order('nid DESC');
+            // Unfinished payments are handed back to a later run, so take the least recently
+            // checked first (never-checked rows have NULL and sort first)
+            ->order('last_reconciled_at ASC')
+            ->order('nid ASC');
 
         $orderRows = $connection->fetchAll($startedOrdersSelect);
 
