@@ -78,6 +78,7 @@ class NgeniusApiService
      * @param array $invoiceData The data for creating the invoice.
      *
      * @return array The API response.
+     * @throws CouldNotSaveException If the API reports an error or the response cannot be read.
      * @throws Exception If an error occurs during the API request.
      */
     public function createInvoice($order, array $invoiceData): array
@@ -94,6 +95,16 @@ class NgeniusApiService
         $httpTransfer->setData($invoiceData);
 
         $response = json_decode(NgeniusHTTPCommon::placeRequest($httpTransfer), true);
+
+        // A reply that cannot be read (gateway error page, empty body) is a failed pay by link request
+        if (!is_array($response)) {
+            $this->logger->error(
+                'N-GENIUS: unreadable pay by link response for order ' . $order->getIncrementId()
+            );
+            throw new CouldNotSaveException(
+                __('N-Genius returned an invalid response while creating the payment link. See the log for details.')
+            );
+        }
 
         if (isset($response['errors'])) {
             $this->logger->error('N-Genius API Error: ' . $response["errors"][0]["message"]);
@@ -136,6 +147,13 @@ class NgeniusApiService
             ]
         ];
         $result  = $this->transaction->placeRequest($request);
+
+        // A response that cannot be read (gateway error page, network failure) is a failed fetch
+        if (!is_array($result)) {
+            $this->error = true;
+
+            return false;
+        }
 
         return $this->resultValidator($result);
     }

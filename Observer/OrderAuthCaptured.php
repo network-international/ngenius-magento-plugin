@@ -4,6 +4,7 @@ namespace NetworkInternational\NGenius\Observer;
 
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
+use Magento\Sales\Model\Order;
 use NetworkInternational\NGenius\Model\ResourceModel\Core\CollectionFactory;
 
 class OrderAuthCaptured implements ObserverInterface
@@ -48,7 +49,9 @@ class OrderAuthCaptured implements ObserverInterface
         }
 
         if ($order->canShip() && isset($orderData["state"]) && isset($orderData["status"])) {
-            $order->setState($orderData["state"]);
+            // The stored state is the gateway payment state (CAPTURED, PARTIALLY_CAPTURED), which is not a Magento
+            // order state. A captured order that can still be shipped is in processing.
+            $order->setState(Order::STATE_PROCESSING);
             $order->setStatus($orderData["status"]);
             $order->save();
         }

@@ -80,12 +80,12 @@ class RefundRequest implements BuilderInterface
 
         $order_details = $this->orderInterface->loadByIncrementId($incrementId);
 
-        $token = $this->tokenRequest->getAccessToken($storeId);
-        list($refund_url, $method, $error) = $this->getRefundUrl($token, $orderReference);
-
         $formatPrice  = $this->formatPrice(SubjectReader::readAmount($buildSubject));
         $currencyCode = $order_details->getOrderCurrencyCode();
         $amount       = ValueFormatter::floatToIntRepresentation($currencyCode, $formatPrice);
+
+        $token = $this->tokenRequest->getAccessToken($storeId);
+        list($refund_url, $method, $error) = $this->getRefundUrl($token, $orderReference, (int)$amount);
 
         if ($error) {
             throw new LocalizedException(__($error));
@@ -123,7 +123,7 @@ class RefundRequest implements BuilderInterface
      * @throws LocalizedException
      * @throws NoSuchEntityException
      */
-    public function getRefundUrl(string $token, string $order_ref): array
+    public function getRefundUrl(string $token, string $order_ref, ?int $amount = null): array
     {
         $method = "POST";
 
@@ -133,12 +133,56 @@ class RefundRequest implements BuilderInterface
             return [null, null, $response->errors[0]->message];
         }
 
-        $payment = $response->_embedded->payment[0];
+        // A reply that cannot be read (network failure, timeout, gateway error page) stops the
+        // refund before anything is sent
+        $payment = is_object($response) ? ($response->_embedded->payment[0] ?? null) : null;
+
+        if (!is_object($payment)) {
+            throw new LocalizedException(
+                __('This invoice has not been refunded: empty or invalid response from N-Genius.')
+            );
+        }
 
         $refund_url = RefundProcessor::extractUrl($payment);
 
+        // Before settlement the gateway may offer only a reversal (cnp:cancel) and no refund link.
+        // The library no longer returns that link (1.4.0), so it is chosen here, and only when the
+        // payment has no refund link and no capture to build one from. A store still running an
+        // older library may be handed the reversal link directly.
+        $reversalUrl   = $payment->_links->{'cnp:cancel'}->href ?? null;
+        $paymentAmount = $payment->amount->value ?? null;
+        $onlyReversal  = ($payment->state ?? '') === 'PURCHASED'
+            && !isset($payment->_links->{'cnp:refund'}->href)
+            && !isset($payment->_embedded->{'cnp:capture'}[0]);
+        $isReversal    = $reversalUrl !== null && ($onlyReversal || $refund_url === $reversalUrl);
+
+        if ($isReversal) {
+            $refund_url = $reversalUrl;
+        }
+
         if (!$refund_url) {
+            // Typically the retry of a reversal that N-Genius applied without confirming it
+            if (($payment->state ?? '') === 'REVERSED') {
+                throw new LocalizedException(
+                    __(
+                        'N-Genius reports this payment as already reversed, so nothing has been sent. Check the '
+                        . 'transaction in the N-Genius portal and record the refund with an offline credit memo.'
+                    )
+                );
+            }
+
             throw new LocalizedException(__('Refund data not found.'));
+        }
+
+        // A reversal always returns the whole payment. A smaller credit memo must not be
+        // recorded against it.
+        if ($isReversal && $amount !== null && $paymentAmount !== null && $amount < (int)$paymentAmount) {
+            throw new LocalizedException(
+                __(
+                    'This payment has not been settled yet, so N-Genius can only reverse it in full. '
+                    . 'Refund the full amount, or refund part of it once the payment has settled.'
+                )
+            );
         }
 
         return [$refund_url, $method, null];

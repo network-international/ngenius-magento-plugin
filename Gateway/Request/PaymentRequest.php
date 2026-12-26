@@ -106,8 +106,13 @@ class PaymentRequest implements BuilderInterface
         $currencyCode = $order->getOrderCurrencyCode();
         $countryCode  = $order->getBillingAddress()->getCountryId();
         $utilities    = new NgeniusUtilities();
-        $cancelUrl    = $this->urlBuilder->getDirectUrl(
-            "networkinternational/ngeniusonline/cancel"
+        // The cancel link only works for the shopper it was issued to: the token is kept in
+        // their session and checked when they come back from the payment page
+        $cancelToken = bin2hex(random_bytes(16));
+        $this->checkoutSession->setNgeniusCancelToken($cancelToken);
+        $this->checkoutSession->setNgeniusCancelOrderId((string)$order->getRealOrderId());
+        $cancelUrl   = $this->urlBuilder->getDirectUrl(
+            "networkinternational/ngeniusonline/cancel/token/" . $cancelToken
         );
 
         $data = [

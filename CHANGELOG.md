@@ -1,5 +1,59 @@
 # Changelog
 
+## [[1.5.1]](https://github.com/network-international/ngenius-magento-plugin/releases/tag/1.5.1)
+
+### Security
+
+- Important security update: we recommend that all merchants update.
+
+### Fixed
+
+- The API Key is now a masked field. Run `bin/magento setup:upgrade` after updating. A key set in `env.php` or an
+  environment variable keeps working. If the module is rolled back to an earlier release, the API Key must be entered
+  again.
+- A capture that N-Genius rejected, or did not confirm as successful, being recorded as a paid invoice. The invoice is
+  now not created and the reason is shown.
+- Voiding or cancelling an authorised order being recorded as voided when N-Genius refused the reversal. The order is
+  now left unchanged and the reason is shown.
+- A refund that N-Genius reported as failed, or did not return at all, being recorded as a credit memo. The credit memo
+  is now not created and the reason is shown.
+- Orders with several partial refunds being marked as fully refunded while part of the payment was still captured.
+- A partial refund of a payment that has not settled yet reversing the whole payment at N-Genius and then showing an
+  error. The partial refund is now declined before anything is sent, with a message to refund the full amount or wait
+  for settlement. A full refund of an unsettled payment is recorded correctly.
+- Orders being cancelled by the cron after one hour while the customer could still complete the payment. An order
+  whose payment is still in progress at N-Genius is now kept open and checked again on later runs, and is only closed
+  once it is 24 hours old. Stock for these orders stays reserved for that time.
+- Orders with a pending payment being cancelled as soon as the customer returned to the store.
+- Orders being left unreconciled when N-Genius could not be reached during the cron run. They are now tried again.
+- The success page being shown when a customer returned from the payment page for an order that had already been
+  closed. The customer now sees a message, and if the payment did go through, a comment asking for manual action is
+  added to the order.
+- The 'Continue Shopping' link on the payment page no longer closes an order whose payment has started or completed.
+- The 'Continue Shopping' link on the payment page doing nothing, and leaving the unpaid order open, when 'Status of
+  new order' was set to anything other than the default.
+- Orders captured from the admin being given the N-Genius payment state, such as 'CAPTURED', as their order state. The
+  order state is now 'processing'; the order status is unchanged.
+- Credit memos created offline changing the order status when 'N-Genius refund statuses' is enabled.
+- Credit memo amounts and quantities are no longer replaced with the invoice totals for reversed payments.
+- An error page being shown at checkout when N-Genius returned an empty or unreadable response while the payment was
+  being started. The order is now marked as failed, the basket is restored and a message is shown.
+- An error page being shown in the admin when N-Genius returned an empty or unreadable response while a payment link
+  was being created. The message for a failed payment link is now shown instead.
+- A capture, void or refund that was sent to N-Genius but got no readable reply, for example after a timeout, being
+  reported as a plain failure. The message now says that N-Genius did not confirm the action and that it may still
+  have been applied, and asks for the transaction to be checked in the N-Genius portal before retrying. Nothing more
+  is recorded than before. A refund retried for a payment that N-Genius already reports as reversed now says so.
+
+### Changed
+
+- Log entries for payment link errors and for orders without a payment contain the order number and reference. The
+  message shown in the admin for a failed payment link is now generic.
+- Updated the N-Genius common library to v1.4.2. Requests to N-Genius now stop after 30 seconds (10 seconds to
+  connect) instead of waiting indefinitely, and a request that cannot be completed is reported as failed instead of
+  showing an error page. A refund now uses the refund link N-Genius provides for the payment; a payment that offers
+  only a reversal is still reversed in full.
+
 ## [[1.5.0]](https://github.com/network-international/ngenius-magento-plugin/releases/tag/1.5.0)
 
 ### Added

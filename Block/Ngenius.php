@@ -103,6 +103,13 @@ class Ngenius extends ConfigurableInfo
                     $return = ['url' => $data['payment_url']];
                 } elseif (isset($data['message'])) {
                     $return = ['exception' => new LocalizedException(__($data['message']))];
+                } else {
+                    // A reply that cannot be read (gateway error page, empty body) is a failed order create
+                    $return = [
+                        'exception' => new LocalizedException(
+                            __('The payment could not be started: empty or invalid response from N-Genius.')
+                        )
+                    ];
                 }
             } else {
                 $return = ['exception' => new LocalizedException(__('Invalid configuration.'))];

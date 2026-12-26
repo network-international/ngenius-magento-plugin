@@ -43,6 +43,15 @@
         </arguments>
     </type>
 
+    <!-- Keep the API key out of configuration dumps -->
+    <type name="Magento\Config\Model\Config\TypePool">
+        <arguments>
+            <argument name="sensitive" xsi:type="array">
+                <item name="payment/ngeniusonline/api_key" xsi:type="string">1</item>
+            </argument>
+        </arguments>
+    </type>
+
     <!-- Logger, initialized with NGeniusConfig -->
     <virtualType name="NGeniusLogger" type="Magento\Payment\Model\Method\Logger">
         <arguments>
